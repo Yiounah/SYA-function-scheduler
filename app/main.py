@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 import logging
+import os
+import signal
+import threading
+import time
 from contextlib import asynccontextmanager
 from typing import AsyncIterator
 
@@ -32,10 +36,25 @@ __all__ = [
 ]
 
 
+def _stop_when_host_exits() -> None:
+    """The desktop host keeps stdin open for as long as it owns the service."""
+    try:
+        while os.read(0, 4096):
+            pass
+    except OSError:
+        pass
+    signal.raise_signal(signal.SIGTERM)
+    # An abandoned inference request or event stream can stall graceful shutdown.
+    time.sleep(5)
+    os._exit(0)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Start and stop the local Voyage runtime for the desktop App."""
 
+    if os.environ.get("SYA_SCHEDULER_WATCH_HOST") == "1":
+        threading.Thread(target=_stop_when_host_exits, daemon=True).start()
     settings = get_settings()
     logging.getLogger("uvicorn.error").info(
         "Scheduler model=%s configured=%s",
