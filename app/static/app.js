@@ -1165,7 +1165,9 @@ function renderCalendar() {
     onFocus: async (task, minutes) => {
       await saveTreeDisclosure();
       // The desktop shell owns this same-origin handoff to SYA's existing Focus page.
-      window.open(`/sya-focus?${new URLSearchParams({ taskId: task.id, minutes: String(minutes) })}`, "_blank", "noopener");
+      const url = `/sya-focus?${new URLSearchParams({ taskId: task.id, minutes: String(minutes) })}`;
+      if (location.protocol === "sya-scheduler:") location.assign(url);
+      else window.open(url, "_blank", "noopener");
     },
   });
 }
