@@ -100,3 +100,5 @@ repo: `SYA-function-scheduler` (SYA-UI submodule `function/scheduler`)
 ## Success signal
 
 桌面窗口打开后可完成：确认作息 → 新建规划 → 在主任务树展开阶段和子任务 → 勾选叶子并反映进度。展开下方日历后可切换日周月、开始专注或调整 / 延期；切换和收起日历均保留主任务树。多个课题可以并存。`npm test` 通过，界面品牌为「任务规划」。
+
+在 SYA 桌面应用中，规划页使用主应用的专用协议加载。页面从主窗口接收计划更新通知，再向同一 Scheduler 实例读取任务树和日历。独立启动时继续通过原有 WebSocket 接收更新。

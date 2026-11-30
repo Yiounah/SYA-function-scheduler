@@ -2502,8 +2502,17 @@ void (async function startDesk() {
   if (query.get("taskId") || query.get("reason") || query.get("adjust") === "granularity") {
     state.monitor = { taskId: query.get("taskId"), reason: query.get("reason"), focusSessionId: query.get("focusSessionId") };
   }
+  if (window.location.protocol === "sya-scheduler:" && window.parent !== window) {
+    // The desktop host already owns the live event stream for this planner.
+    window.addEventListener("message", event => {
+      if (event.source === window.parent && event.data?.type === "scheduler:plan-changed") {
+        void fetchTree(false);
+      }
+    });
+  } else {
+    connectWebSocket();
+  }
   await fetchTree(false);
-  connectWebSocket();
   if (state.monitor && !entryModal.classList.contains("open")) openDayGrain();
   state.ready = true;
 })();
