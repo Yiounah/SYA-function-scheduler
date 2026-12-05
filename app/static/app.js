@@ -150,15 +150,11 @@ const COPY = {
     "missingMonitorTask": "提醒中的任务已不可用，请明确选择要调整的任务。",
     "activeAdjustment": "进行中任务保持不变，仅调整其未开始的同级清单",
     "restPreference": "补充偏好",
-    "planSource": "规划方式",
-    "useModel": "模型生成",
-    "useSample": "示例演示（不调用模型）",
     "previewHint": "先检查草案，再确认加入正式计划。",
     "generationStep": "步骤 {step} / 3",
     "generationElapsed": "已用 {time}",
     "generationPrepare": "准备请求",
     "generationPlan": "拆解目标",
-    "generationSample": "生成示例",
     "generationGrain": "调整步骤",
     "generationRoutine": "调整作息",
     "generationPreview": "读取预览",
@@ -404,15 +400,11 @@ const COPY = {
     "missingMonitorTask": "The suggested task is unavailable. Choose the work you want to adjust.",
     "activeAdjustment": "Keep this active task; adjust only its unstarted sibling items",
     "restPreference": "Additional preferences",
-    "planSource": "Planning mode",
-    "useModel": "Generate with model",
-    "useSample": "Sample demo (no model call)",
     "previewHint": "Review a draft before adding it to your saved plan.",
     "generationStep": "Step {step} of 3",
     "generationElapsed": "Elapsed {time}",
     "generationPrepare": "Prepare request",
     "generationPlan": "Break down goal",
-    "generationSample": "Build sample",
     "generationGrain": "Resize steps",
     "generationRoutine": "Adjust routine",
     "generationPreview": "Read preview",
@@ -1507,7 +1499,7 @@ async function initializePlan(event) {
     path: "/api/scheduler/plans/preview", kind: "plan", deadline: { amount, unit },
     body: { goal, persona, deadline_days: deadlineDays, projectId, timezone: timezone(),
       granularity: { micro: "finer", balanced: "standard", macro: "coarser" }[persona],
-      availability: sharedDeskBody(), allowSample: document.getElementById("plan-source").value === "sample" },
+      availability: sharedDeskBody() },
   });
 }
 
@@ -1537,10 +1529,9 @@ async function generateDraft(request) {
   document.getElementById("generation-retry").hidden = true;
   const progress = document.getElementById("generation-progress");
   const model = document.getElementById("generation-model");
-  const isModelPlan = request.kind === "plan" && !request.body.allowSample;
-  model.textContent = isModelPlan ? state.planningModel : "";
+  model.textContent = request.kind === "plan" ? state.planningModel : "";
   model.hidden = !model.textContent;
-  const work = { routine: "generationRoutine", granularity: "generationGrain", plan: isModelPlan ? "generationPlan" : "generationSample" };
+  const work = { routine: "generationRoutine", granularity: "generationGrain", plan: "generationPlan" };
   document.getElementById("generation-work").textContent = t(work[request.kind]);
   progress.hidden = false;
   setGenerationStep(1);

@@ -93,7 +93,7 @@ repo: `SYA-function-scheduler` (SYA-UI submodule `function/scheduler`)
 - S3/S4/S5：手动作息与粒度调节返回可确认的草案。Monitor 交接的 `shouldSplit` 为假时跳过拆分，为真时按当前 Focus 任务和会话预览 25 分钟细拆，确认后更新待办清单。手动粒度入口省略此字段，继续支持四种时长选项。
 - S6：`plans.preview` 不写正式树；`plans.commit` 校验 `expectedRevision` 与幂等 `requestId`。旧版本、过期草案、被取消草案及复用到其它草案的请求编号均被拒绝。任务状态与作息修改也推进版本。正式树、进度、排期、配置和已确认请求回执在配置的数据目录持久化。
 - S7：主 APP 通过 Focus owner 开始、暂停、恢复和结束会话。结束计时不代表完成任务，不创建第二套会话编号。Deep Search 从 Scheduler 回读任务，恢复操作返回 Focus；Gatekeeper 读取需要的任务上下文。
-- S8：展示生成中、取消、错误与重试；示例需主动选择并标识。记录生成、确认、粒度请求/采纳及任务完成事件，拒绝不计为采纳。
+- S8：展示生成中、取消、错误与重试；新建表单直接请求模型草案，已保存的示例保留来源标识。记录生成、确认、粒度请求/采纳及任务完成事件，拒绝不计为采纳。
 
 `tasks.init/revise/status` 的原始 EventAck 与 `/api/scheduler/*` 的 FunctionResponse 保持各自形状，由父项目 artifact adapter 适配。正式发布仍需独立提交、父仓库 gitlink 更新及发布产物验收。
 

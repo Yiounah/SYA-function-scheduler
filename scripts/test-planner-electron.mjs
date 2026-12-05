@@ -218,13 +218,13 @@ async function dayView() {
   await calendar().getByRole('button', {name:'日',exact:true}).click();
   await expect(calendar().getByRole('heading', {name:'每日行动日历'})).toBeVisible();
 }
-async function openPlan(goal, source = 'model') {
+async function openPlan(goal) {
   await closeSuggestions();
   await page.locator('#open-modal').click();
   await page.locator('#goal').fill(goal);
   await page.locator('#deadline-amount').fill('1');
   await page.locator('#deadline-unit').selectOption('day');
-  await page.locator('#plan-source').selectOption(source);
+  await expect(page.locator('#plan-source')).toHaveCount(0);
   await page.locator('#init-button').click();
 }
 async function expectDraft() { await expect(page.locator('#draft-dialog')).toBeVisible(); }
@@ -689,14 +689,16 @@ try {
   assert.equal((await projects()).length, countBeforeFailure);
   await record('Cancelling generation cannot commit or display a late result');
 
-  const modelCallsBeforeSample = modelCalls;
-  await openPlan('Explicit sample', 'sample');
+  fixtureMode = 'success';
+  const callsBeforePlan = modelCalls;
+  const previewRequest = page.waitForRequest(request => request.url().endsWith('/api/scheduler/plans/preview') && request.method() === 'POST');
+  await openPlan('Second project');
+  assert.equal((await previewRequest).postDataJSON().allowSample, undefined);
   await expectDraft();
-  await expect(page.locator('#draft-summary')).toContainText('示例');
-  assert.equal(modelCalls, modelCallsBeforeSample);
+  assert.ok(modelCalls > callsBeforePlan);
   await commit();
-  await expect(page.locator('#project-source')).toContainText('示例');
-  await record('Explicit sample is labeled and makes no model generation request');
+  await expect(page.locator('#project-source')).toBeHidden();
+  await record('New plans go straight to model preview and are saved only after confirmation');
 
   // All-project navigation is a read-only view of canonical completion counts.
   const beforeBrowse = await snapshot();
