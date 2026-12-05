@@ -421,7 +421,7 @@ async def preview_plan(container: AppContainer, desk: PlannerDesk, body: dict[st
         except PlanningModelError as exc:
             return failure(422, exc.code, str(exc))
         except (RuntimeError, ValueError):
-            return failure(422, "MODEL_UNAVAILABLE", "The planning model did not return a plan. Retry or explicitly choose the sample plan.")
+            return failure(422, "MODEL_UNAVAILABLE", "The planning model did not return a plan. Please try again.")
     validated = validate_tree(tree_json)
     if isinstance(validated, JSONResponse):
         return validated

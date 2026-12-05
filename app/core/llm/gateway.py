@@ -26,7 +26,7 @@ class PlanningModelError(RuntimeError):
         "MODEL_RATE_LIMITED": "The planning model is rate limited. Retry later or check the account quota.",
         "MODEL_TIMEOUT": "The planning model timed out. Retry the preview.",
         "MODEL_RESPONSE_INVALID": "The planning model returned an incomplete or invalid plan. Retry the preview.",
-        "MODEL_UNAVAILABLE": "The planning model is unavailable. Retry or explicitly choose the sample plan.",
+        "MODEL_UNAVAILABLE": "The planning model is unavailable. Please try again.",
     }
 
     def __init__(self, code: str) -> None:
