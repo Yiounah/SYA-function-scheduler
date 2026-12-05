@@ -1,0 +1,97 @@
+"""Represent edits to a saved plan without asking a model to reproduce its history."""
+
+from __future__ import annotations
+
+from typing import Annotated
+from uuid import uuid4
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from app.core.llm.gateway import PlanningModelError
+from app.models.task_tree import TaskNode, TaskStatus
+
+Hours = Annotated[float, Field(gt=0, allow_inf_nan=False)]
+Ref = Annotated[int, Field(ge=0)]
+Title = Annotated[str, Field(min_length=1)]
+
+
+class NewNode(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    title: Title
+    estimated_time: Hours
+    description: str = ""
+    children: list[NewNode] = Field(default_factory=list)
+
+
+class NodeEdit(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    ref: Ref
+    title: Title | None = None
+    description: str | None = None
+    estimated_time: Hours | None = None
+    children: list[Ref | NewNode] | None = None
+
+
+class PlanEdits(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    edits: list[NodeEdit]
+
+
+def revision_outline(root: TaskNode) -> list[dict]:
+    nodes = list(root.iter_nodes())
+    refs = {n.task_id: i for i, n in enumerate(nodes)}
+    outline = []
+    locked = set()
+    for i, n in enumerate(nodes):
+        row = {"ref": i, "title": n.title, "estimated_time": n.estimated_time}
+        if n.description:
+            row["description"] = n.description
+        if n.children:
+            row["children"] = [refs[c.task_id] for c in n.children]
+        if n.parent_id in locked or n.status in {TaskStatus.DONE, TaskStatus.SKIPPED, TaskStatus.IN_PROGRESS} or (n.actual_time or 0) > 0:
+            row["locked"] = True
+            locked.add(n.task_id)
+        outline.append(row)
+    return outline
+
+
+def _new_node(node: NewNode) -> dict:
+    return {**node.model_dump(exclude={"children"}), "task_id": uuid4().hex,
+            "children": [_new_node(child) for child in node.children]}
+
+
+def apply_revision(root: TaskNode, reply: dict) -> dict:
+    """References are scoped to the original snapshot. An omitted field is preserved."""
+    try:
+        edits = PlanEdits.model_validate(reply).edits
+    except ValidationError:
+        raise PlanningModelError("MODEL_RESPONSE_INVALID") from None
+    by_ref = {edit.ref: edit for edit in edits}
+    if len(by_ref) != len(edits):
+        raise PlanningModelError("MODEL_RESPONSE_INVALID")
+    refs = {n.task_id: i for i, n in enumerate(root.iter_nodes())}
+
+    def merge(node: dict) -> dict:
+        edit = by_ref.pop(refs[node["task_id"]], None)
+        children = node["children"]
+        if edit:
+            node.update(edit.model_dump(exclude={"ref", "children"}, exclude_none=True))
+        if edit and edit.children is not None:
+            original = {refs[c["task_id"]]: c for c in children}
+            children = []
+            for child in edit.children:
+                if isinstance(child, NewNode):
+                    children.append(_new_node(child))
+                elif child in original:
+                    children.append(merge(original.pop(child)))
+                else:
+                    raise PlanningModelError("MODEL_RESPONSE_INVALID")
+        else:
+            children = [merge(child) for child in children]
+        node["children"] = children
+        return node
+
+    result = merge(root.model_dump(mode="json"))
+    if by_ref:  # Unknown references or edits to children removed by another edit.
+        raise PlanningModelError("MODEL_RESPONSE_INVALID")
+    return result

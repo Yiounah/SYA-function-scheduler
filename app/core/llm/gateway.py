@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from abc import ABC, abstractmethod
@@ -110,7 +111,8 @@ class OpenAICompatiblePlannerGateway(LLMPlannerGateway):
         for name in ("httpx", "httpcore"):
             logging.getLogger(name).setLevel(logging.WARNING)
         try:
-            async with httpx.AsyncClient(timeout=self._timeout_seconds, trust_env=False) as client:
+            timeout = httpx.Timeout(self._timeout_seconds, connect=min(10, self._timeout_seconds))
+            async with asyncio.timeout(self._timeout_seconds), httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
                 response = await client.post(
                     f"{self._base_url}/responses",
                     headers={"Authorization": f"Bearer {self._api_key}"},
@@ -132,15 +134,32 @@ class OpenAICompatiblePlannerGateway(LLMPlannerGateway):
                 status = exc.response.status_code
                 if status in (401, 403):
                     code = "MODEL_AUTH_FAILED"
+                elif status in (408, 504):
+                    code = "MODEL_TIMEOUT"
                 elif status == 429:
                     code = "MODEL_RATE_LIMITED"
-            elif isinstance(exc, httpx.TimeoutException):
+            elif isinstance(exc, (httpx.TimeoutException, TimeoutError)):
                 code = "MODEL_TIMEOUT"
             elif isinstance(exc, (ValueError, KeyError, IndexError, TypeError, AttributeError)):
                 code = "MODEL_RESPONSE_INVALID"
             # Provider response bodies can contain private input; expose fixed diagnostics only.
             logger.warning("Planning model request failed: code=%s http_status=%s", code, status)
             raise PlanningModelError(code) from None
+
+    async def revise_plan(self, goal: str, nodes: list[dict], constraints: dict) -> dict:
+        instructions = (
+            'Revise a goal -> stage -> task -> checklist plan. Return JSON {"edits":[...]} '
+            'containing only necessary changes. Each edit identifies an existing node by its integer ref. '
+            'Optional fields are title, description, estimated_time (hours), and children. '
+            'Omitted fields and all untouched nodes stay as they are. To change a leaf, edit its ref directly. '
+            'To add, remove or reorder children, provide the full ordered list of direct children for that '
+            'parent only: use their original integer refs for kept children, and objects with title, '
+            'estimated_time and optional children for new work. Keep locked branches intact. '
+            'Match the requested goal, deadline and work rhythm with concrete actionable steps. '
+            'Use the language of the existing plan. Return an empty edits list if no tree change is needed.'
+        )
+        return await self._request_json(instructions, json.dumps(
+            {"goal": goal, "constraints": constraints, "nodes": nodes}, ensure_ascii=False, separators=(",", ":")))
 
     async def replan_steps(self, goal: str, steps: list[dict], context: dict) -> dict[str, str]:
         """Give bounded pending work units concrete actions without delegating tree edits."""

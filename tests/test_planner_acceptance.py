@@ -70,6 +70,63 @@ class PlannerAcceptanceTests(unittest.TestCase):
         self.assertEqual(self.commit(draft).status_code, 200)
         self.assertEqual(self.client.get('/api/v1/projects').json()['projects'][0]['generationMode'], 'sample')
 
+    def test_model_revision_merges_only_requested_changes_and_requires_confirmation(self):
+        original = self.sample()
+        self.commit(original)
+        first = leaves(original['tree'])[0]
+        self.client.patch(f"/api/v1/tasks/{first['task_id']}/status", json={'status': 'DONE'})
+        before = self.client.get('/api/v1/projects').json()['projects'][0]['tree']
+        saved = Path(self.temp.name, 'planner.json').read_bytes()
+        task = before['children'][0]['children'][0]
+        def reply(goal, nodes, constraints):
+            protected, editable = nodes[3:5]
+            self.assertTrue(protected['locked'])
+            self.assertEqual(protected['title'], first['title'])
+            self.assertNotIn('task_id', editable)
+            self.assertEqual(constraints['deadline_days'], 10)
+            return {'edits': [
+                {'ref': 2, 'children': [3, 4, {'title': 'Verify new requirement', 'estimated_time': 0.25}]},
+                {'ref': 4, 'title': 'Write acceptance criteria'},
+            ]}
+        body = {'goal': 'Review the new requirement', 'projectId': original['projectId'], 'deadline_days': 10}
+        with patch.object(self.app.state.container.llm_gateway, 'revise_plan', side_effect=reply):
+            response = self.client.post('/api/scheduler/plans/preview', json=body)
+        self.assertEqual(response.status_code, 200, response.text)
+        draft = response.json()['data']
+        self.assertEqual(draft['generationMode'], 'model')
+        self.assertEqual(Path(self.temp.name, 'planner.json').read_bytes(), saved)
+        self.assertEqual(self.commit(draft, 'commit-revision').status_code, 200)
+        after = self.client.get('/api/v1/projects').json()['projects'][0]['tree']
+        updated = after['children'][0]['children'][0]['children']
+        self.assertEqual(updated[0], task['children'][0])
+        self.assertEqual(updated[1]['task_id'], task['children'][1]['task_id'])
+        self.assertEqual(updated[1]['title'], 'Write acceptance criteria')
+        self.assertEqual(updated[2]['status'], 'PENDING')
+        self.assertEqual(after['children'][1:], before['children'][1:])
+
+    def test_revision_rejects_invalid_refs_and_protected_changes_without_creating_draft(self):
+        original = self.sample()
+        self.commit(original)
+        leaf = leaves(original['tree'])[0]
+        self.client.patch(f"/api/v1/tasks/{leaf['task_id']}/status", json={'status': 'DONE'})
+        path = Path(self.temp.name, 'planner.json')
+        saved = path.read_bytes()
+        desk = self.app.state.container.planner_desk
+        drafts = set(desk.drafts)
+        for edits, code in [
+            ([{'ref': 2, 'children': [4]}], 'PROTECTED_TASK'),
+            ([{'ref': 3, 'title': 'Changed'}], 'PROTECTED_TASK'),
+            ([{'ref': 2, 'children': [4, 4]}], 'MODEL_RESPONSE_INVALID'),
+            ([{'ref': 1234, 'title': 'Unknown'}], 'MODEL_RESPONSE_INVALID'),
+            ([{'ref': 4, 'status': 'DONE'}], 'MODEL_RESPONSE_INVALID'),
+            ([{'ref': 2, 'children': [3]}, {'ref': 4, 'title': 'Dropped'}], 'MODEL_RESPONSE_INVALID'),
+        ]:
+            with self.subTest(edits=edits), patch.object(self.app.state.container.llm_gateway, 'revise_plan', return_value={'edits': edits}):
+                r = self.client.post('/api/scheduler/plans/preview', json={'goal': 'Revise', 'projectId': original['projectId']})
+                self.assertEqual(r.json()['error']['code'], code, r.text)
+                self.assertEqual(set(desk.drafts), drafts)
+                self.assertEqual(path.read_bytes(), saved)
+
     def test_cancel_is_inert_and_cannot_be_committed(self):
         draft = self.sample()
         cancelled = self.client.delete(f"/api/scheduler/plans/{draft['draftId']}")

@@ -225,7 +225,7 @@ npm run app:dev
 - `npm run app:dev`：开发模式，直接打开当前源码。改完再运行一次即可看到更新。
 - `npm run app:dist:mac`：打包模式，生成别人也能安装的 `release/*.dmg`。包里是打包那一刻的代码，之后改源码要重新打包。
 
-Scheduler 使用 gpt-6.1-sol 拆解目标并预览待办步骤的调整。模型连接保存在当前用户专用的 `~/.config/sya/scheduler/model.env`（权限 600）。该文件使用 `SYA_SCHEDULER_MODEL_KEY`、`SYA_SCHEDULER_MODEL_BASE_URL` 和 `SYA_SCHEDULER_MODEL_NAME` 三个专用配置项。在需要启用的 Scheduler 工作目录的 `.env` 中设置 `SYA_SCHEDULER_PRIVATE_MODEL=true` 后，重启对应服务。独立版与 SYA-UI 内嵌版可共用这份私有配置。
+Scheduler 使用 gpt-6.1-sol 拆解目标并预览待办步骤的调整。修改已有规划时，模型读取带编号的任务大纲，只返回需要修改的节点。本地服务将修改合并为草案并核对执行记录，用户确认后才保存。模型请求默认最多等待 180 秒（含传输）；上游超时会保留表单供重试。模型连接保存在当前用户专用的 `~/.config/sya/scheduler/model.env`（权限 600）。该文件使用 `SYA_SCHEDULER_MODEL_KEY`、`SYA_SCHEDULER_MODEL_BASE_URL` 和 `SYA_SCHEDULER_MODEL_NAME` 三个专用配置项。在需要启用的 Scheduler 工作目录的 `.env` 中设置 `SYA_SCHEDULER_PRIVATE_MODEL=true` 后，重启对应服务。独立版与 SYA-UI 内嵌版可共用这份私有配置。
 
 规划预览失败会返回固定诊断码：`MODEL_NOT_CONFIGURED` 表示未配置 Key，`MODEL_AUTH_FAILED` 表示 Key 或模型访问权限被拒绝，`MODEL_RATE_LIMITED` 表示限流，`MODEL_TIMEOUT` 表示超时，`MODEL_RESPONSE_INVALID` 表示回复为空、截断或不是有效 JSON，其余模型服务失败使用 `MODEL_UNAVAILABLE`。这些失败不会自动保存示例计划，也不把供应商响应正文或密钥返回页面。
 

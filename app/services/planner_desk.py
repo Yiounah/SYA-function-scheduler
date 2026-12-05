@@ -28,6 +28,7 @@ from app.core.memory_store import PlannedProject
 from app.models.persona import resolve_persona
 from app.models.task_tree import TaskNode, TaskStatus
 from app.models.voyage import Voyage, VoyagePhase
+from app.services.plan_revision import apply_revision, revision_outline
 from app.services.timeline import clock, minutes, scheduler_config
 from app.services.calendar import CYCLE_DEFAULTS, build_slots, calendar_changes, clock_minutes, iso_date, routine_on, routine_snapshot, routine_view, validate_routine, window, with_routine_change, work_intervals
 from app.services.granularity import TARGETS, adjust, adjustable, target_minutes
@@ -412,12 +413,20 @@ async def preview_plan(container: AppContainer, desk: PlannerDesk, body: dict[st
         sample = bool(body.get("allowSample"))
         mode = "sample" if sample else "model"
         try:
-            tree_json = _sample_tree(goal) if sample else await container.llm_gateway.generate_task_tree(
-                goal=goal, persona=persona, strategy=None,
-                context={"cognitive_phase": "intent_capture", "goal": goal, "projectId": body.get("projectId"), "granularity": body.get("granularity"), "availability": routine_snapshot(config), "timezone": config.get("timezone", "Asia/Shanghai"), "deadline_days": body.get("deadline_days"), "shape": "goal -> stage -> task -> leaf", "existing_tree": owner.tree.model_dump(mode="json") if owner else None},
-                response_schema=_plan_schema(),
-                allow_mock=False,
-            )
+            constraints = {"granularity": body.get("granularity"), "availability": routine_snapshot(config),
+                           "timezone": config.get("timezone", "Asia/Shanghai"), "deadline_days": body.get("deadline_days")}
+            if sample:
+                tree_json = _sample_tree(goal)
+            elif owner:
+                reply = await container.llm_gateway.revise_plan(goal, revision_outline(owner.tree), {
+                    **constraints, "previous_goal": owner.voyage.goal, "persona": persona.model_dump(mode="json")})
+                tree_json = apply_revision(owner.tree, reply)
+            else:
+                tree_json = await container.llm_gateway.generate_task_tree(
+                    goal=goal, persona=persona, strategy=None,
+                    context={**constraints, "cognitive_phase": "intent_capture", "shape": "goal -> stage -> task -> leaf"},
+                    response_schema=_plan_schema(), allow_mock=False,
+                )
         except PlanningModelError as exc:
             return failure(422, exc.code, str(exc))
         except (RuntimeError, ValueError):
