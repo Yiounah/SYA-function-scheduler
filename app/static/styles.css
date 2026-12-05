@@ -527,3 +527,9 @@ html[data-presentation="embedded"] .workspace-intro > p:last-child { font-size: 
   html[data-presentation="embedded"] { --planner-gutter: 16px; }
   html[data-presentation="embedded"] .content { padding-block: 20px 24px; }
 }
+
+/* The workspace is already usable while its authoritative snapshot is loading. */
+html[data-desk-loading] :is(#selected-project, #projects-overview, #board, #calendar-board) { display: none; }
+#desk-connection { color: var(--muted); }
+html:not([data-desk-loading]) .desk-form-connection { display: none; }
+[data-retry-connection] { margin-inline-start: 8px; }

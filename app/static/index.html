@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-desk-loading>
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -18,8 +18,8 @@
           <div class="brand" data-i18n="brand">任务规划</div>
           <div class="planning-tools" role="group" data-i18n-aria="rhythmSettings">
             <span class="tools-label" data-i18n="rhythmSettings">节奏设置</span>
-            <button class="schedule-button" id="open-schedule" type="button">作息安排</button>
-            <button class="schedule-button" id="open-day-grain" type="button">任务粒度</button>
+            <button class="schedule-button" id="open-schedule" data-requires-desk disabled type="button">作息安排</button>
+            <button class="schedule-button" id="open-day-grain" data-requires-desk disabled type="button">任务粒度</button>
           </div>
           <div class="topbar-actions">
             <input class="search" id="search" type="search" data-i18n-placeholder="searchPlaceholder" data-i18n-aria="searchAria" placeholder="搜索任务..." aria-label="搜索任务" />
@@ -35,9 +35,13 @@
             <div class="workspace-intro"><p class="eyebrow" data-i18n="workspaceEyebrow">SCHEDULE · 任务规划</p><h1 data-i18n="workspaceTitle">把目标，变成今天的一小步。</h1><p data-i18n="workspaceSubtitle">先确定方向，再安排节奏。计划可以调整，每一次改变都由你确认。</p></div>
             <div class="intro-actions">
               <button class="new-plan" id="open-modal" type="button">+ <span data-i18n="newPlan">新建规划</span></button>
-              <button class="projects-button" id="open-projects" type="button" popovertarget="project-picker" aria-controls="project-picker" aria-expanded="false"><span data-i18n="myProjects">我的课题</span><span aria-hidden="true">⌄</span></button>
+              <button class="projects-button" id="open-projects" data-requires-desk disabled type="button" popovertarget="project-picker" aria-controls="project-picker" aria-expanded="false"><span data-i18n="myProjects">我的课题</span><span aria-hidden="true">⌄</span></button>
               <nav id="project-picker" class="project-picker" popover="auto" data-i18n-aria="myProjects" aria-label="我的课题"><div class="project-list" id="project-list"></div></nav>
             </div>
+          </div>
+          <div id="desk-connection" role="status">
+            <span data-desk-message data-i18n="loadingPlans">正在读取已保存的计划…</span>
+            <button type="button" data-retry-connection class="secondary" data-i18n="retry" hidden>重试</button>
           </div>
           <div class="sync-warning" id="sync-warning" role="status" hidden></div>
           <section id="projects-overview" aria-labelledby="overview-title" hidden>
@@ -70,7 +74,7 @@
                 </div>
               </div>
               <div class="pager">
-                <span id="tree-controls" class="tree-controls"><button id="tree-expand-all" type="button" data-i18n="expandAll">全部展开</button><button id="tree-collapse-all" type="button" data-i18n="collapseAll">全部收起</button></span>
+                <span id="tree-controls" class="tree-controls"><button id="tree-expand-all" data-requires-desk disabled type="button" data-i18n="expandAll">全部展开</button><button id="tree-collapse-all" data-requires-desk disabled type="button" data-i18n="collapseAll">全部收起</button></span>
               </div>
             </div>
             <p class="hint tree-hint" data-i18n="treeHint">横向查看阶段，展开子任务和清单；同级顺序可以调整并自动保存。</p>
@@ -125,10 +129,14 @@
             <option value="sample" data-i18n="useSample">示例演示（不调用模型）</option>
           </select>
         </label>
+        <div class="desk-form-connection hint" role="status">
+          <span data-desk-message data-i18n="loadingPlans">正在读取已保存的计划…</span>
+          <button type="button" data-retry-connection class="secondary" data-i18n="retry" hidden>重试</button>
+        </div>
         <p class="hint" data-i18n="previewHint">先检查草案，再确认加入正式计划。</p>
         <div class="detail-actions">
           <button class="secondary" id="cancel-modal" type="button" data-i18n="cancel">取消</button>
-          <button class="primary" id="init-button" type="submit" data-i18n="generateTimeline">生成时间轴</button>
+          <button class="primary" id="init-button" data-requires-desk disabled type="submit" data-i18n="generateTimeline">生成时间轴</button>
         </div>
       </form>
     </div>
@@ -160,7 +168,7 @@
       </form>
     </div>
 
-    <div class="modal open" id="entry-modal" role="dialog" aria-modal="true" aria-labelledby="entry-title" aria-describedby="entry-hint">
+    <div class="modal" id="entry-modal" role="dialog" aria-modal="true" aria-labelledby="entry-title" aria-describedby="entry-hint">
       <form class="modal-card stack routine-form" id="entry-form">
         <div><p class="eyebrow">GET STARTED</p><h2 id="entry-title" data-i18n="entryTitle">开始规划</h2></div>
         <p class="hint" id="entry-hint" data-i18n="entryHint"></p>

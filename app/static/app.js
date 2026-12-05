@@ -201,6 +201,7 @@ const COPY = {
     "draftExpired": "草案已失效，请重新生成。",
     "saveFailed": "保存未确认，请重试；重试不会重复创建计划。",
     "syncFailed": "未能读取最新计划，请检查连接后重试。",
+    "loadingPlans": "正在读取已保存的计划…",
     "configFailed": "作息同步失败，请重试；正式计划未被本次操作修改。",
     "pendingStatus": "未开始",
     "activeStatus": "进行中",
@@ -454,6 +455,7 @@ const COPY = {
     "draftExpired": "This draft expired. Generate a new draft.",
     "saveFailed": "Save is not confirmed. Retry safely without creating a duplicate plan.",
     "syncFailed": "Could not read the latest plan. Check the connection and retry.",
+    "loadingPlans": "Loading saved plans…",
     "configFailed": "Routine synchronization failed. Retry; this action has not changed the saved plan.",
     "pendingStatus": "Pending",
     "activeStatus": "In progress",
@@ -517,6 +519,7 @@ const { GRAIN_CHOICES, CUSTOM_GRAIN_MIN, CUSTOM_GRAIN_MAX, grainFromSaved, grain
 const CYCLE_FIELDS = { focusMinutes: ["focus-minutes", 45], breakMinutes: ["break-minutes", 5], recoveryMinutes: ["recovery-minutes", 15], cyclesBeforeRecovery: ["cycles", 4] };
 
 const state = {
+  ready: false,
   projects: [],
   selectedProjectId: null,
   projectView: window.localStorage.getItem("focusflow.projectView") || "project",
@@ -862,8 +865,10 @@ async function pullSharedDesk() {
       window.localStorage.setItem("focusflow.workLog", JSON.stringify(desk.workLog));
     }
     loadSchedule();
+    return true;
   } catch (error) {
-    showSyncError(error.message || t("syncFailed"));
+    if (state.ready) showSyncError(error.message || t("syncFailed"));
+    return false;
   }
 }
 
@@ -1475,12 +1480,12 @@ async function fetchTree(showErrors = false, preferredId = null) {
     ingestProjects(payload.projects, preferredId || state.selectedProjectId);
     renderAll();
     showSyncError("");
-    maybePromptDayGrain();
+    if (state.ready) maybePromptDayGrain();
     ensureLocaleCopy();
     return true;
   } catch (error) {
     if (token !== state.loadToken) return null;
-    showSyncError(t("syncFailed"));
+    if (state.ready) showSyncError(t("syncFailed"));
     if (showErrors) showToast(readableError(error));
     return false;
   }
@@ -1488,7 +1493,8 @@ async function fetchTree(showErrors = false, preferredId = null) {
 
 async function initializePlan(event) {
   event.preventDefault();
-  if (state.inflight) return;
+  if (!state.ready || state.inflight) return;
+  if (!state.hasSharedRoutine) return openEntryRoutine();
   const goal = document.getElementById("goal").value.trim();
   const persona = document.getElementById("persona").value;
   const amount = Number(document.getElementById("deadline-amount").value);
@@ -1704,12 +1710,14 @@ async function commitDraft() {
     if (draft.context.kind === "granularity") state.monitor = null;
     state.draft = null;
     document.getElementById("draft-dialog").close();
-    [modal, scheduleModal, document.getElementById("grain-modal"), document.getElementById("focus-modal"), document.getElementById("grain-suggest-modal")].forEach((element) => element.classList.remove("open"));
+    if (!draft.context.entry) modal.classList.remove("open");
+    [scheduleModal, document.getElementById("grain-modal"), document.getElementById("focus-modal"), document.getElementById("grain-suggest-modal")].forEach((element) => element.classList.remove("open"));
     showToast(t("draftConfirmed"));
     await pullSharedDesk();
     if (draft.context.kind === "plan" && result.tree?.task_id) setProjectView(result.tree.task_id);
     await fetchTree(true, result.tree?.task_id || state.selectedProjectId);
-    if (draft.context.entry && state.monitor) openDayGrain();
+    if (draft.context.entry && modal.classList.contains("open")) document.getElementById("goal").focus();
+    else if (draft.context.entry && state.monitor) openDayGrain();
   } catch (error) {
     const expired = ["STALE_DRAFT", "DRAFT_EXPIRED", "DRAFT_CANCELLED"].includes(error.code);
     const alert = document.getElementById("draft-error");
@@ -1777,7 +1785,7 @@ function connectWebSocket() {
   socket.addEventListener("message", (rawEvent) => {
     const payload = JSON.parse(rawEvent.data);
     if (["NEW_TASK", "TREE_MUTATED", "TASK_STATUS_UPDATED"].includes(payload.event_type)) {
-      fetchTree(false);
+      refreshFromHost();
     }
   });
   state.ws = socket;
@@ -1803,6 +1811,7 @@ function positionProjectPicker() {
   projectPicker.style.top = `${upwards ? Math.max(12, rect.top - Math.min(projectPicker.scrollHeight || 320, height) - 6) : rect.bottom + 6}px`;
 }
 function openProjectPicker() {
+  if (!state.ready) return;
   clearTimeout(pickerCloseTimer);
   positionProjectPicker();
   projectPicker.showPopover();
@@ -1873,15 +1882,19 @@ document.getElementById("revise-current").addEventListener("click", () => {
   if (!state.selectedProjectId) return;
   openPlanModal("revise", state.selectedProjectId);
 });
-document.getElementById("cancel-modal").addEventListener("click", () => modal.classList.remove("open"));
+function closePlanForm() {
+  modal.classList.remove("open");
+  if (state.ready && !state.hasSharedRoutine) openEntryRoutine();
+}
+document.getElementById("cancel-modal").addEventListener("click", closePlanForm);
 modal.addEventListener("click", (event) => {
-  if (event.target === modal) modal.classList.remove("open");
+  if (event.target === modal) closePlanForm();
 });
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
     if (document.getElementById("draft-dialog").open) return;
     if (document.getElementById("decompose-overlay").classList.contains("open")) { cancelGeneration(); return; }
-    modal.classList.remove("open");
+    if (!entryModal.classList.contains("open") && modal.classList.contains("open")) closePlanForm();
     scheduleModal.classList.remove("open");
     if (document.getElementById("focus-modal").classList.contains("open")) dismissFocusSuggestion();
     if (document.getElementById("grain-suggest-modal").classList.contains("open")) dismissDayGrainSuggestion();
@@ -2384,8 +2397,8 @@ document.addEventListener("keydown", (event) => {
   if (document.getElementById("draft-dialog").open) return;
   const overlay = document.getElementById("decompose-overlay");
   if (overlay.classList.contains("open")) { trapDialogTab(event, overlay); return; }
+  if (entryModal.classList.contains("open")) { trapDialogTab(event, entryModal); return; }
   trapDialogTab(event, modal);
-  trapDialogTab(event, entryModal);
   trapDialogTab(event, scheduleModal);
   trapDialogTab(event, document.getElementById("focus-modal"));
   trapDialogTab(event, document.getElementById("grain-modal"));
@@ -2480,7 +2493,7 @@ document.getElementById("board").addEventListener("change", (event) => {
 
 function fillEntryForm() {
   fillCycleForm("entry");
-  document.getElementById("persona").value = state.persona;
+  if (!modal.classList.contains("open")) document.getElementById("persona").value = state.persona;
   document.getElementById("entry-persona").value = state.persona;
   document.getElementById("entry-lunch-start").value = clock(state.lunchStart);
   document.getElementById("entry-lunch-end").value = clock(state.lunchEnd);
@@ -2492,32 +2505,57 @@ function fillEntryForm() {
   entryPeriod.keepEnd();
   refreshScheduleForms(false);
 }
-void (async function startDesk() {
-  loadSchedule();
-  await pullSharedDesk();
+function openEntryRoutine() {
+  entryModal.classList.add("open");
+  document.getElementById("entry-start").focus();
+}
+
+let refreshPending = false;
+function refreshFromHost() {
+  if (state.ready) void fetchTree(false);
+  else refreshPending = true;
+}
+
+function setConnectionStatus(key, canRetry) {
+  for (const message of document.querySelectorAll("[data-desk-message]")) {
+    message.dataset.i18n = key;
+    message.textContent = t(key);
+  }
+  for (const retry of document.querySelectorAll("[data-retry-connection]")) retry.hidden = !canRetry;
+}
+
+async function loadDesk() {
+  setConnectionStatus("loadingPlans", false);
+  if (!await pullSharedDesk() || !await fetchTree(false)) {
+    setConnectionStatus("syncFailed", true);
+    return;
+  }
   fillEntryForm();
-  applyStaticCopy();
-  renderAll();
-  if (state.hasSharedRoutine) entryModal.classList.remove("open");
-  else window.requestAnimationFrame(() => document.getElementById("entry-start").focus());
-  const query = new URLSearchParams(window.location.search);
-  if (query.get("taskId") || query.get("reason") || query.get("adjust") === "granularity") {
-    state.monitor = { taskId: query.get("taskId"), reason: query.get("reason"), focusSessionId: query.get("focusSessionId") };
-  }
-  if (window.location.protocol === "sya-scheduler:" && window.parent !== window) {
-    // The desktop host already owns the live event stream for this planner.
-    window.addEventListener("message", event => {
-      if (event.source === window.parent && event.data?.type === "scheduler:plan-changed") {
-        void fetchTree(false);
-      }
-    });
-  } else {
-    connectWebSocket();
-  }
-  await fetchTree(false);
-  if (state.monitor && !entryModal.classList.contains("open")) openDayGrain();
   state.ready = true;
-})();
+  delete document.documentElement.dataset.deskLoading;
+  document.getElementById("desk-connection").hidden = true;
+  for (const control of document.querySelectorAll("[data-requires-desk]")) control.disabled = false;
+  if (!state.hasSharedRoutine && !modal.classList.contains("open")) openEntryRoutine();
+  if (state.monitor && !focusDialogBusy()) openDayGrain();
+  else maybePromptDayGrain();
+  if (refreshPending) { refreshPending = false; void fetchTree(false); }
+}
+
+loadSchedule();
+applyStaticCopy();
+const query = new URLSearchParams(window.location.search);
+if (query.get("taskId") || query.get("reason") || query.get("adjust") === "granularity") {
+  state.monitor = { taskId: query.get("taskId"), reason: query.get("reason"), focusSessionId: query.get("focusSessionId") };
+}
+if (window.location.protocol === "sya-scheduler:" && window.parent !== window) {
+  window.addEventListener("message", event => {
+    if (event.source === window.parent && event.data?.type === "scheduler:plan-changed") refreshFromHost();
+  });
+} else {
+  connectWebSocket();
+}
+for (const retry of document.querySelectorAll("[data-retry-connection]")) retry.addEventListener("click", loadDesk);
+void loadDesk();
 window.addEventListener("focus", () => {
   if (!state.ready || state.inflight || state.committing) return;
   void (async () => { await pullSharedDesk(); await fetchTree(false); })();
