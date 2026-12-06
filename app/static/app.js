@@ -1753,6 +1753,10 @@ async function toggleDraftEditor() {
     document.getElementById("draft-dialog").classList.add("editing-draft");
     if (draft.context.treeEdit) {
       document.getElementById("draft-intro").textContent = t("treeEditorHint");
+      const cancel = document.getElementById("draft-cancel");
+      cancel.before(button);
+      cancel.hidden = true;
+      button.focus();
     }
     content.innerHTML = `<ul class="draft-editor">${draftEditorRow(draft.editor.tree)}</ul>`;
     button.setAttribute("aria-pressed", "true");
@@ -1843,6 +1847,8 @@ function showDraft() {
   if (!draft) return;
   const kind = draft.context.kind;
   const edit = document.getElementById("draft-edit");
+  document.querySelector("#draft-dialog .draft-heading").append(edit);
+  document.getElementById("draft-cancel").hidden = false;
   edit.hidden = kind !== "plan" || !draft.tree;
   edit.disabled = false;
   edit.setAttribute("aria-pressed", "false");
