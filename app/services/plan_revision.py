@@ -42,11 +42,15 @@ def revision_outline(root: TaskNode) -> list[dict]:
     refs = {n.task_id: i for i, n in enumerate(nodes)}
     outline = []
     locked = set()
+    depths = {root.task_id: 0}
     for i, n in enumerate(nodes):
-        row = {"ref": i, "title": n.title, "estimated_time": n.estimated_time}
+        depth = depths[n.task_id]
+        row = {"ref": i, "kind": ("goal", "stage", "task", "checklist")[min(depth, 3)],
+               "title": n.title, "estimated_time": n.estimated_time}
         if n.description:
             row["description"] = n.description
         if n.children:
+            depths.update({c.task_id: depth + 1 for c in n.children})
             row["children"] = [refs[c.task_id] for c in n.children]
         if n.parent_id in locked or n.status in {TaskStatus.DONE, TaskStatus.SKIPPED, TaskStatus.IN_PROGRESS} or (n.actual_time or 0) > 0:
             row["locked"] = True

@@ -154,7 +154,11 @@ class OpenAICompatiblePlannerGateway(LLMPlannerGateway):
             'Omitted fields and all untouched nodes stay as they are. To change a leaf, edit its ref directly. '
             'To add, remove or reorder children, provide the full ordered list of direct children for that '
             'parent only: use their original integer refs for kept children, and objects with title, '
-            'estimated_time and optional children for new work. Keep locked branches intact. '
+            'estimated_time and optional children for new work. Every branch must have exactly four levels. '
+            'For a new checklist item, edit its parent of kind task. A checklist item has no children. '
+            'Example: if task 2 has checklist item 3, append a sibling using '
+            '{"edits":[{"ref":2,"children":[3,{"title":"Proofread the draft","estimated_time":0.25}]}]}. '
+            'Use the actual refs from the input. Keep locked branches intact. '
             'Match the requested goal, deadline and work rhythm with concrete actionable steps. '
             'Use the language of the existing plan. Return an empty edits list if no tree change is needed.'
         )
