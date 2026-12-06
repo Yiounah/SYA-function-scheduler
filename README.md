@@ -168,6 +168,7 @@ AI 生成的草稿默认放在 `_bmad-output/`。确认后的长期规格应回�
 独立窗口和 SYA-UI 任务工作区共用 Scheduler 服务合同：输入目标 → 四层草案 → 确认保存 → 日/周/月查看 → 开始或完成清单。AI 草案可取消；模型错误不会自动替换成成功示例。表单直接提交模型预览，已保存的示例仍显示来源标识。
 
 - `plans.preview`、`granularity.preview`、`routine.preview` 返回 `draftId`、`baseRevision`、四层树和建议时间块；预览不改正式计划。
+- 规划草案右上角的“编辑”可修改名称、增删阶段、子任务和清单，并设置清单分钟数。“退出编辑”预览调整后的时间安排，“确认并保存”同时保存任务和排期。也可在编辑中直接确认。
 - `plans.commit` 接收 `expectedRevision` 与 `requestId`，拒绝过期或并发冲突，重复同一次确认返回原回执。`plans.cancel` 撤销草案。
 - `timeline.get` 支持日期范围、日/周/月视图、时区和项目；多个视图使用同一份保存的排期。`tasks.tree` 显式选择项目，列表与时间线可使用 `projectId=all`。
 - Monitor 黄色提醒先打开任务绑定的粒度预览；Focus 管理真实会话编号；结束专注不自动完成任务。Deep Search 恢复时回读最新任务并返回 Focus。

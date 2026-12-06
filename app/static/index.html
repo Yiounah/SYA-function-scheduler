@@ -262,7 +262,10 @@
     </div>
 
     <dialog class="draft-dialog" id="draft-dialog" aria-labelledby="draft-title" aria-describedby="draft-intro">
-      <h2 id="draft-title">检查规划草案</h2>
+      <div class="draft-heading">
+        <h2 id="draft-title">检查规划草案</h2>
+        <button type="button" class="secondary" id="draft-edit" aria-controls="draft-content" aria-pressed="false" hidden>编辑</button>
+      </div>
       <p class="hint" id="draft-intro" data-i18n="draftIntro">检查任务、时间安排及影响范围。确认后才会写入正式计划。</p>
       <div class="draft-summary" id="draft-summary"></div>
       <div class="draft-warning" id="draft-warnings" hidden></div>

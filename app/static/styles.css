@@ -322,7 +322,7 @@ label { display: grid; gap: 6px; color: var(--muted); font-size: 13px; }
 .schedule-button:hover { background: var(--sya-wash); border-color: var(--primary-line); }
 .hint { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
 
-textarea, select, input[type="number"], input[type="time"] {
+textarea, select, input[type="number"], input[type="time"], .draft-edit-title input {
   width: 100%;
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -363,6 +363,23 @@ input.conflict {
 .toast.visible { opacity: 1; transform: translateY(0); }
 .draft-dialog { width: min(860px, calc(100vw - 32px)); max-height: calc(100vh - 48px); border: 1px solid var(--line); border-radius: 20px; padding: 26px; color: var(--ink); box-shadow: var(--shadow); }
 .draft-dialog::backdrop { background: rgba(15, 23, 42, .4); }
+.draft-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.draft-heading .secondary { flex: none; }
+.draft-heading [aria-pressed="true"] { color: var(--primary); border-color: currentColor; }
+.editing-draft .draft-scroll { max-height: 52vh; }
+.editing-draft #draft-summary, .editing-draft #draft-warnings { display: none; }
+.draft-editor, .draft-editor ul { list-style: none; margin: 0; padding: 0; }
+.draft-editor ul { padding-left: clamp(6px, 1.6vw, 18px); margin-left: 3px; border-left: 1px solid var(--line); }
+.draft-edit-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 5px 0; }
+.draft-edit-title { flex: 1 1 220px; display: flex; gap: 8px; align-items: center; min-width: 0; }
+.draft-edit-title span, .draft-duration { white-space: nowrap; color: var(--muted); font-size: 12px; }
+.draft-edit-title input, .draft-duration input { min-width: 0; padding: 6px 8px; }
+.draft-edit-title input { flex: 1; }
+.draft-duration { display: inline-flex; align-items: center; gap: 4px; }
+.draft-duration input { width: 65px; }
+.draft-edit-row input:disabled { color: var(--muted); background: var(--surface); }
+.draft-edit-row button { color: var(--primary); background: transparent; border: 0; padding: 6px; font-size: 12px; }
+.draft-edit-row [data-edit-action="remove"] { color: var(--muted); }
 .draft-dialog h2 { margin: 0 0 8px; }
 .draft-summary { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
 .draft-scroll { max-height: 35vh; overflow: auto; border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-top: 14px; }

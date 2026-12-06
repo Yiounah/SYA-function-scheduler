@@ -70,6 +70,30 @@ class PlannerAcceptanceTests(unittest.TestCase):
         self.assertEqual(self.commit(draft).status_code, 200)
         self.assertEqual(self.client.get('/api/v1/projects').json()['projects'][0]['generationMode'], 'sample')
 
+    def test_editing_public_draft_preserves_execution_and_round_trips_source_ids(self):
+        draft = self.sample()
+        self.commit(draft)
+        first, second = leaves(draft['tree'])[:2]
+        self.client.patch(f"/api/v1/tasks/{first['task_id']}/status", json={'status': 'DONE'})
+        tree = self.client.get('/api/v1/projects').json()['projects'][0]['tree']
+        body = {'goal': 'Revise', 'tree': tree, 'projectId': draft['projectId']}
+        preview = self.client.post('/api/scheduler/plans/preview', json=body).json()['data']
+        base = Path(self.temp.name, 'planner.json').read_bytes()
+        edited = preview['tree']
+        kept, updated = leaves(edited)[:2]
+        self.assertEqual(kept['source_task_ids'], [])
+        self.assertEqual(kept['sourceTaskIds'], [first['task_id']])
+        updated.update(title='Read the revised brief', estimated_time=0.75)
+        response = self.client.post('/api/scheduler/plans/preview', json={
+            **body, 'tree': edited, 'expectedRevision': preview['baseRevision']})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(Path(self.temp.name, 'planner.json').read_bytes(), base)
+        self.assertEqual(self.commit(response.json()['data'], 'edited-plan').status_code, 200)
+        saved = self.client.get('/api/v1/projects').json()['projects'][0]['tree']
+        self.assertEqual(leaves(saved)[0], leaves(tree)[0])
+        self.assertEqual(leaves(saved)[1]['task_id'], second['task_id'])
+        self.assertEqual(leaves(saved)[1]['estimated_time'], 0.75)
+
     def test_model_revision_merges_only_requested_changes_and_requires_confirmation(self):
         original = self.sample()
         self.commit(original)

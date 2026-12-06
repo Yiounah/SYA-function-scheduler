@@ -158,7 +158,7 @@ def node_from_stored(data: dict[str, Any], parent_id: str | None = None) -> Task
         actual_time=data.get("actual_time"),
         deadline=data.get("deadline"),
         scheduled_date=data.get("scheduled_date"),
-        source_task_ids=data.get("source_task_ids") or data.get("sourceTaskIds") or [],
+        source_task_ids=data.get("source_task_ids", data.get("sourceTaskIds")) or [],
         children=children,
     )
 

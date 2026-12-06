@@ -233,6 +233,46 @@ async function commit() {
   await expect(page.locator('#draft-dialog')).not.toBeVisible();
   await expect(page.locator('#decompose-overlay')).not.toBeVisible();
 }
+async function verifyManualDraftEditing() {
+  const editor = page.locator('.draft-editor');
+  const edit = page.locator('#draft-edit');
+  const countBeforeEdit = (await projects()).length;
+  const beforeManualCalls = modelCalls;
+  await edit.click();
+  const addedStage = editor.locator('[data-depth="1"]').last();
+  await editor.locator('[data-depth="0"] > .draft-edit-row [data-edit-action="add"]').click();
+  await addedStage.locator('[data-edit-field="title"]').first().fill('Final review');
+  const addedTask = addedStage.locator('[data-depth="2"]').last();
+  await addedStage.locator(':scope > .draft-edit-row [data-edit-action="add"]').click();
+  await addedTask.locator('[data-edit-field="title"]').first().fill('Review the evidence');
+  await addedTask.locator(':scope > .draft-edit-row [data-edit-action="add"]').click();
+  const reviewLeaf = addedTask.locator('[data-depth="3"]').last();
+  await reviewLeaf.locator('[data-edit-field="title"]').fill('Check each citation');
+  await reviewLeaf.locator('[data-edit-field="minutes"]').fill('37');
+  const newId = await reviewLeaf.getAttribute('data-edit-id');
+  await addedTask.locator('[data-depth="3"]').first().locator('[data-edit-action="remove"]').click();
+  await addedStage.locator('[data-depth="2"]').first().locator(':scope > .draft-edit-row [data-edit-action="remove"]').click();
+  const removedStage = editor.locator('[data-depth="1"]').first();
+  const removedId = await removedStage.locator('[data-depth="3"]').first().getAttribute('data-edit-id');
+  await removedStage.locator(':scope > .draft-edit-row [data-edit-action="remove"]').click();
+  await edit.click();
+  await expect(edit).toHaveAttribute('aria-pressed','false');
+  await expect(page.locator('#draft-content')).toContainText('Check each citation');
+  assert.equal((await projects()).length,countBeforeEdit);
+  assert.ok(!(await slots()).some(slot=>slot.taskId===newId));
+  await edit.click();
+  await editor.locator(`[data-edit-id="${newId}"] [data-edit-field="minutes"]`).fill('41');
+  await commit();
+  assert.equal(modelCalls,beforeManualCalls,'manual editing must not call the planning model again');
+  const edited = (await projects()).find(project=>leaves(project.tree).some(node=>node.task_id===newId));
+  const editedLeaf = leaves(edited.tree).find(node=>node.task_id===newId);
+  assert.equal(editedLeaf.title,'Check each citation');
+  assert.equal(Math.round(editedLeaf.estimated_time*60),41);
+  assert.ok(!leaves(edited.tree).some(node=>node.task_id===removedId));
+  const work = (await slots()).filter(slot=>slot.taskId===newId && slot.kind==='work');
+  assert.equal(work.reduce((total,slot)=>total+(Date.parse(slot.endTime)-Date.parse(slot.startTime))/60000,0),41);
+  await record('Manual draft edits add and remove all three levels, refresh the preview, and schedule the final leaf duration only on confirmation');
+}
 async function record(name) { checks.push(name); console.log(`PASS ${name}`); }
 async function screenshot(name, area = 'tree') {
   await expect(page.locator('#toast')).toHaveCSS('opacity', '0');
@@ -267,6 +307,10 @@ try {
   await openPlan('草案取消测试（合成示例）');
   await expectDraft();
   await screenshot('01-plan-draft');
+  await page.locator('#draft-edit').click();
+  await page.locator('.draft-editor [data-edit-field="title"]').first().fill('Discard this manual edit');
+  await page.locator('#draft-edit').click();
+  await expect(page.locator('#draft-content')).toContainText('Discard this manual edit');
   assert.equal((await projects()).length, 0);
   await page.locator('#draft-cancel').click();
   assert.equal((await projects()).length, 0);
@@ -696,7 +740,7 @@ try {
   assert.equal((await previewRequest).postDataJSON().allowSample, undefined);
   await expectDraft();
   assert.ok(modelCalls > callsBeforePlan);
-  await commit();
+  await verifyManualDraftEditing();
   await expect(page.locator('#project-source')).toBeHidden();
   await record('New plans go straight to model preview and are saved only after confirmation');
 

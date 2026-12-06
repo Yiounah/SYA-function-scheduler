@@ -163,6 +163,15 @@ const COPY = {
     "discardDraft": "取消草案",
     "confirmDraft": "确认并保存",
     "draftTitle": "检查规划草案",
+    "editDraft": "编辑",
+    "finishDraftEdit": "退出编辑",
+    "addDraftLevel": "新增{level}",
+    "removeDraftNode": "删除",
+    "newDraftNodes": ["新课题", "新阶段", "新子任务", "新清单项"],
+    "draftDuration": "预计时长（分钟）",
+    "draftNameRequired": "请输入任务名称。",
+    "emptyDraftBranch": "请在“{name}”下添加{level}，或删除这个空分支。",
+    "updatingDraft": "正在更新时间安排…",
     "routineDraftTitle": "检查作息调整",
     "grainDraftTitle": "检查粒度调整",
     "draftIntro": "检查任务、时间安排及影响范围。确认后才会写入正式计划。",
@@ -413,6 +422,15 @@ const COPY = {
     "discardDraft": "Discard draft",
     "confirmDraft": "Confirm and save",
     "draftTitle": "Review plan draft",
+    "editDraft": "Edit",
+    "finishDraftEdit": "Finish editing",
+    "addDraftLevel": "Add {level}",
+    "removeDraftNode": "Remove",
+    "newDraftNodes": ["New project", "New stage", "New task", "New checklist item"],
+    "draftDuration": "Estimated minutes",
+    "draftNameRequired": "Enter a name for this task.",
+    "emptyDraftBranch": "Add a {level} under “{name}”, or remove the empty branch.",
+    "updatingDraft": "Updating schedule…",
     "routineDraftTitle": "Review routine change",
     "grainDraftTitle": "Review granularity change",
     "draftIntro": "Review tasks, scheduled times and affected work. Changes are saved only after confirmation.",
@@ -1596,6 +1614,143 @@ function draftTreeHtml(node, depth = 0) {
   return `<li><details ${depth < 2 ? "open" : ""}><summary>${content}</summary><ul class="draft-tree">${node.children.map((child) => draftTreeHtml(child, depth + 1)).join("")}</ul></details></li>`;
 }
 
+function draftNodeLocked(node) {
+  return ["DONE", "SKIPPED", "IN_PROGRESS"].includes(node.status) || Number(node.actual_time) > 0;
+}
+
+function draftEditorRow(node, depth = 0, parentLocked = false) {
+  const levels = t("draftLevels");
+  const locked = parentLocked || draftNodeLocked(node);
+  const readOnly = locked ? " disabled" : "";
+  const canRemove = depth > 0 && !locked && !walkNodes(node).some(draftNodeLocked);
+  const title = escapeHtml(taskTitle(node));
+  const name = escapeHtml(levels[depth]);
+  const add = depth < 3 && !locked
+    ? `<button type="button" data-edit-action="add">${escapeHtml(t("addDraftLevel", { level: levels[depth + 1] }))}</button>` : "";
+  const remove = canRemove
+    ? `<button type="button" data-edit-action="remove" aria-label="${escapeHtml(t("removeDraftNode"))} · ${title}">${escapeHtml(t("removeDraftNode"))}</button>` : "";
+  const minutes = depth === 3
+    ? `<label class="draft-duration"><input data-edit-field="minutes" type="number" required min="1" max="1440" step="1" aria-label="${escapeHtml(t("draftDuration"))}" value="${node.estimated_time ? Math.round(node.estimated_time * 60) : ""}"${readOnly}> min</label>` : "";
+  return `<li data-edit-id="${escapeHtml(node.task_id)}" data-depth="${depth}"><div class="draft-edit-row">
+    <label class="draft-edit-title"><span>${name}</span><input type="text" data-edit-field="title" value="${title}" required${readOnly}></label>
+    ${minutes}${add}${remove}</div>
+    ${depth < 3 ? `<ul>${node.children.map(child => draftEditorRow(child, depth + 1, locked)).join("")}</ul>` : ""}</li>`;
+}
+
+function newDraftNode(depth, parentId) {
+  const taskId = crypto.randomUUID();
+  return { task_id: taskId, parent_id: parentId, title: t("newDraftNodes")[depth], status: "PENDING",
+    estimated_time: grainMinutes(currentDayGrain(), state.appliedGrainTarget ?? 45) / 60,
+    children: depth < 3 ? [newDraftNode(depth + 1, taskId)] : [] };
+}
+
+function editDraftTree(event) {
+  const editor = state.draft?.editor;
+  const target = event.target.closest("[data-edit-field], [data-edit-action]");
+  if (!editor || !target || target.disabled || state.committing || editor.busy) return;
+  const row = target.closest("[data-edit-id]");
+  const nodes = new Map(walkNodes(editor.tree).map(n => [n.task_id, n]));
+  const node = nodes.get(row.dataset.editId);
+  const field = target.dataset.editField;
+  let parent = nodes.get(node.parent_id);
+  if (event.type === "input" && field) {
+    editor.dirty = true;
+    if (field === "title") {
+      node.title = target.value;
+      target.setCustomValidity(target.value.trim() ? "" : t("draftNameRequired"));
+      return;
+    }
+    node.estimated_time = Number(target.value) / 60;
+  } else if (event.type === "click" && target.dataset.editAction) {
+    editor.dirty = true;
+    if (target.dataset.editAction === "add") {
+      const depth = Number(row.dataset.depth) + 1;
+      const added = newDraftNode(depth, node.task_id);
+      node.children.push(added);
+      const list = row.querySelector(":scope > ul");
+      list.insertAdjacentHTML("beforeend", draftEditorRow(added, depth));
+      const input = list.lastElementChild.querySelector("input");
+      input.focus(); input.select();
+      parent = node;
+    } else {
+      parent.children = parent.children.filter(child => child !== node);
+      const parentRow = row.parentElement.closest("[data-edit-id]");
+      row.remove();
+      parentRow.querySelector("input").focus();
+    }
+  } else return;
+  // Calendar work blocks use leaf estimates. Keep summaries on the changed path in sync.
+  while (parent) {
+    parent.estimated_time = parent.children.reduce((hours, child) => hours + child.estimated_time, 0);
+    parent = nodes.get(parent.parent_id);
+  }
+}
+
+async function toggleDraftEditor() {
+  const draft = state.draft;
+  if (!draft || draft.context.kind !== "plan" || state.committing || draft.editor?.busy) return false;
+  const button = document.getElementById("draft-edit");
+  const content = document.getElementById("draft-content");
+  const error = document.getElementById("draft-error");
+  error.hidden = true;
+  if (!draft.editor) {
+    draft.editor = { tree: structuredClone(draft.tree), dirty: false, busy: false };
+    document.getElementById("draft-dialog").classList.add("editing-draft");
+    content.innerHTML = `<ul class="draft-editor">${draftEditorRow(draft.editor.tree)}</ul>`;
+    button.setAttribute("aria-pressed", "true");
+    button.textContent = t("finishDraftEdit");
+    return false;
+  }
+  const invalid = content.querySelector("input:invalid");
+  if (invalid) { invalid.reportValidity(); return false; }
+  const empty = Array.from(content.querySelectorAll("[data-depth]:not([data-depth='3'])")).find(
+    row => !row.querySelector(":scope > ul > li"));
+  if (empty) {
+    error.textContent = t("emptyDraftBranch", { name: empty.querySelector("input").value,
+      level: t("draftLevels")[Number(empty.dataset.depth) + 1] });
+    error.hidden = false;
+    empty.querySelector("[data-edit-action='add']")?.focus();
+    return false;
+  }
+  const editor = draft.editor;
+  if (editor.dirty) {
+    const commit = document.getElementById("draft-commit");
+    editor.busy = true;
+    content.inert = true;
+    button.disabled = commit.disabled = true;
+    button.textContent = t("updatingDraft");
+    try {
+      const goal = editor.tree.title === draft.tree.title ? draft.context.body.goal : editor.tree.title;
+      const body = { ...draft.context.body, goal, tree: editor.tree, expectedRevision: draft.baseRevision };
+      const next = await requestJson(draft.context.path, { method: "POST", body: JSON.stringify(body) });
+      if (state.draft !== draft) {
+        await requestJson(`/api/scheduler/plans/${encodeURIComponent(next.draftId)}`, { method: "DELETE" }).catch(() => {});
+        return false;
+      }
+      state.draft = { ...next, requestId: crypto.randomUUID(), context: { ...draft.context, body: { ...draft.context.body, goal } } };
+      void requestJson(`/api/scheduler/plans/${encodeURIComponent(draft.draftId)}`, { method: "DELETE" }).catch(() => {});
+    } catch (cause) {
+      if (state.draft === draft) {
+        error.textContent = readableError(cause);
+        error.hidden = false;
+        document.getElementById("draft-regenerate").hidden = cause.code !== "STALE_DRAFT";
+      }
+      return false;
+    } finally {
+      editor.busy = false;
+      if (state.draft === draft) {
+        content.inert = false;
+        button.disabled = commit.disabled = false;
+        button.textContent = t("finishDraftEdit");
+      }
+    }
+  }
+  delete draft.editor;
+  showDraft();
+  button.focus();
+  return true;
+}
+
 function impactMetric(label, value) {
   return `<div class="impact-metric"><small>${escapeHtml(label)}</small><strong>${escapeHtml(value)}</strong></div>`;
 }
@@ -1625,6 +1780,13 @@ function showDraft() {
   const draft = state.draft;
   if (!draft) return;
   const kind = draft.context.kind;
+  const edit = document.getElementById("draft-edit");
+  edit.hidden = kind !== "plan" || !draft.tree;
+  edit.disabled = false;
+  edit.setAttribute("aria-pressed", "false");
+  edit.textContent = t("editDraft");
+  document.getElementById("draft-content").inert = false;
+  document.getElementById("draft-dialog").classList.remove("editing-draft");
   document.getElementById("draft-title").textContent = t(kind === "routine" ? "routineDraftTitle" : kind === "granularity" ? "grainDraftTitle" : "draftTitle");
   const chips = [];
   if (draft.generationMode === "sample") chips.push(t("sampleBadge"));
@@ -1675,6 +1837,7 @@ async function discardDraft(announce = true) {
 }
 
 async function commitDraft() {
+  if (state.draft?.editor && !await toggleDraftEditor()) return;
   const draft = state.draft;
   if (!draft || draft.canCommit === false || state.committing) return;
   state.committing = true;
@@ -2432,6 +2595,8 @@ document.getElementById("generation-cancel").addEventListener("click", cancelGen
 document.getElementById("generation-retry").addEventListener("click", () => {
   if (state.previewRequest) void generateDraft(state.previewRequest);
 });
+document.getElementById("draft-edit").addEventListener("click", toggleDraftEditor);
+for (const event of ["input", "click"]) document.getElementById("draft-content").addEventListener(event, editDraftTree);
 document.getElementById("draft-commit").addEventListener("click", commitDraft);
 document.getElementById("draft-cancel").addEventListener("click", () => void discardDraft());
 document.getElementById("draft-dialog").addEventListener("cancel", (event) => { event.preventDefault(); void discardDraft(); });
