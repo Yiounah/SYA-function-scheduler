@@ -49,7 +49,7 @@ class ModelGatewayTests(unittest.IsolatedAsyncioTestCase):
         def reply(request):
             payload = json.loads(request.content)
             self.assertEqual(request.url.path, "/v1/responses")
-            self.assertEqual(payload["model"], "gpt-6.1-sol")
+            self.assertEqual(payload["model"], "gpt-6.2-sol")
             self.assertEqual(payload["input"][0]["role"], "user")
             self.assertIn("JSON", payload["input"][0]["content"])
             self.assertIn("Prepare a research outline", payload["input"][0]["content"])
