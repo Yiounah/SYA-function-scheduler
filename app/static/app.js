@@ -4,7 +4,13 @@
 const COPY = {
   "zh": {
     "taskTree": "任务树",
-    "treeHint": "横向查看阶段，展开子任务和清单；同级顺序可以调整并自动保存。",
+    "treeHint": "点击名称编辑任务，点击箭头展开或收起。同级排序自动保存。",
+    "addStage": "新增阶段",
+    "treeEditorHint": "可改名称、调整清单时长或增删条目。已有执行记录的任务会保留。",
+    "editTree": "编辑任务树",
+    "editNode": "编辑{name}",
+    "toggleNode": "展开或收起{name}",
+    "reloadTree": "重新载入任务树",
     "expandAll": "全部展开",
     "collapseAll": "全部收起",
     "treeStage": "阶段 {number}",
@@ -262,7 +268,13 @@ const COPY = {
   },
   "en": {
     "taskTree": "Task tree",
-    "treeHint": "Explore stages from left to right. Expand tasks and checklists; sibling order saves automatically.",
+    "treeHint": "Click a title to edit, or a chevron to expand or collapse. Changes to sibling order save automatically.",
+    "addStage": "Add stage",
+    "treeEditorHint": "Edit names, change checklist durations, or add and remove items. Tasks with execution history are protected.",
+    "editTree": "Edit task tree",
+    "editNode": "Edit {name}",
+    "toggleNode": "Expand or collapse {name}",
+    "reloadTree": "Reload task tree",
     "expandAll": "Expand all",
     "collapseAll": "Collapse all",
     "treeStage": "Stage {number}",
@@ -542,6 +554,7 @@ const state = {
   treeDisclosurePromise: null,
   searchDisclosure: {},
   reordering: false,
+  openingTreeEditor: false,
   boardFocusId: null,
   focus: null,
   selectedMilestoneId: null,
@@ -1273,6 +1286,19 @@ function reorderButtons(node, siblings, horizontal = false) {
   }).join("")}</span>`;
 }
 
+function treeTitleButton(node) {
+  const name = taskTitle(node);
+  return `<button type="button" class="tree-title-edit" id="${treeId("edit", node.task_id)}" data-tree-edit="${escapeHtml(node.task_id)}" aria-label="${escapeHtml(t("editNode", { name }))}">${escapeHtml(name)}</button>`;
+}
+
+function treeBranchHeading(node, expanded, caption, count) {
+  const name = taskTitle(node);
+  return `<div class="tree-branch-heading">
+    <button class="tree-toggle" type="button" id="${treeId("toggle", node.task_id)}" data-tree-toggle="${escapeHtml(node.task_id)}" aria-label="${escapeHtml(t("toggleNode", { name }))}" aria-expanded="${expanded}" aria-controls="${treeId("children", node.task_id)}"><span class="tree-chevron" aria-hidden="true">›</span></button>
+    <div>${caption ? `<small>${escapeHtml(caption)}</small>` : ""}${treeTitleButton(node)}<span class="tree-count">${escapeHtml(count)}</span></div>
+  </div>`;
+}
+
 function treeLeaf(node, siblings) {
   const minutes = Math.round(Number(node.estimated_time || 0) * 60);
   return `<li class="tree-leaf ${nodeKind(node)}" data-tree-leaf-id="${escapeHtml(node.task_id)}">
@@ -1289,9 +1315,7 @@ function treeTask(node, siblings, inheritedMatch) {
   const visible = children.filter(child => showAll || matchesTree(child));
   return `<section class="tree-task ${nodeKind(node)}" data-tree-task-id="${escapeHtml(node.task_id)}">
     <div class="tree-task-head">
-      <button class="tree-toggle" type="button" id="${treeId("toggle", node.task_id)}" data-tree-toggle="${escapeHtml(node.task_id)}" aria-expanded="${expanded}" aria-controls="${treeId("children", node.task_id)}">
-        <span class="tree-chevron" aria-hidden="true">›</span><span><small>${escapeHtml(t("treeTask"))}</small><strong>${escapeHtml(taskTitle(node))}</strong><span class="tree-count">${escapeHtml(treeProgress(node))}</span></span>
-      </button>${reorderButtons(node, siblings)}
+      ${treeBranchHeading(node, expanded, t("treeTask"), treeProgress(node))}${reorderButtons(node, siblings)}
     </div>
     <div id="${treeId("children", node.task_id)}" ${expanded ? "" : "hidden"}>
       ${taskDescription(node) ? `<p class="tree-description">${escapeHtml(taskDescription(node))}</p>` : ""}
@@ -1303,6 +1327,7 @@ function treeTask(node, siblings, inheritedMatch) {
 function renderTaskTree() {
   const board = document.getElementById("board");
   board.className = "task-tree-board";
+  document.getElementById("tree-add-stage").hidden = !state.tree;
   const stages = state.tree?.children || [];
   const projectMatches = state.tree && matchesSearch(state.tree);
   const visible = stages.filter(stage => projectMatches || matchesTree(stage));
@@ -1315,9 +1340,7 @@ function renderTaskTree() {
     return `<article class="tree-stage ${nodeKind(stage)}" data-tree-stage-id="${escapeHtml(stage.task_id)}">
       <div class="tree-stage-header">
         <div class="tree-stage-kicker"><span>${escapeHtml(t("treeStage", { number }))}</span>${reorderButtons(stage, stages, true)}</div>
-        <button class="tree-toggle" type="button" id="${treeId("toggle", stage.task_id)}" data-tree-toggle="${escapeHtml(stage.task_id)}" aria-expanded="${expanded}" aria-controls="${treeId("children", stage.task_id)}">
-          <span class="tree-chevron" aria-hidden="true">›</span><span><strong>${escapeHtml(taskTitle(stage))}</strong><span class="tree-count">${escapeHtml(t("treeTaskCount", { count: children.length }))} · ${escapeHtml(treeProgress(stage))}</span></span>
-        </button>
+        ${treeBranchHeading(stage, expanded, "", `${t("treeTaskCount", { count: children.length })} · ${treeProgress(stage)}`)}
       </div>
       <div class="tree-stage-children" id="${treeId("children", stage.task_id)}" ${expanded ? "" : "hidden"}>
         ${tasks.map(node => treeTask(node, children, showAll)).join("")}
@@ -1612,6 +1635,40 @@ function draftTreeHtml(node, depth = 0) {
   return `<li><details ${depth < 2 ? "open" : ""}><summary>${content}</summary><ul class="draft-tree">${node.children.map((child) => draftTreeHtml(child, depth + 1)).join("")}</ul></details></li>`;
 }
 
+// Edit the saved project at a known revision. A server draft is created on preview.
+async function openTreeEditor(taskId, addStage = false) {
+  const projectId = state.selectedProjectId;
+  if (!projectId || state.openingTreeEditor || state.draft || state.inflight || state.reordering || state.pendingStatus.size) return;
+  state.openingTreeEditor = true;
+  try {
+    await saveTreeDisclosure();
+    const { projects } = await requestJson("/api/v1/projects");
+    if (state.selectedProjectId !== projectId || state.draft || state.inflight) return;
+    const project = projects.find(item => item.tree.task_id === projectId);
+    if (!project || !walkNodes(project.tree).some(node => node.task_id === taskId)) {
+      await fetchTree(true);
+      showToast(t("staleDraft"));
+      return;
+    }
+    const context = { kind: "plan", path: "/api/scheduler/plans/preview", treeEdit: true,
+      body: { projectId, goal: project.goal, persona: project.persona } };
+    state.draft = { tree: project.tree, baseRevision: project.revision, context };
+    showDraft();
+    await toggleDraftEditor();
+    const row = document.querySelector(`#draft-content [data-edit-id="${CSS.escape(taskId)}"]`);
+    if (addStage) row?.querySelector(":scope > .draft-edit-row [data-edit-action='add']")?.click();
+    else {
+      const input = row?.querySelector("[data-edit-field='title']");
+      row?.scrollIntoView({ block: "nearest" });
+      if (input && !input.disabled) { input.focus(); input.select(); }
+    }
+  } catch (error) {
+    showToast(readableError(error));
+  } finally {
+    state.openingTreeEditor = false;
+  }
+}
+
 function draftNodeLocked(node) {
   return ["DONE", "SKIPPED", "IN_PROGRESS"].includes(node.status) || Number(node.actual_time) > 0;
 }
@@ -1694,6 +1751,9 @@ async function toggleDraftEditor() {
   if (!draft.editor) {
     draft.editor = { tree: structuredClone(draft.tree), dirty: false, busy: false };
     document.getElementById("draft-dialog").classList.add("editing-draft");
+    if (draft.context.treeEdit) {
+      document.getElementById("draft-intro").textContent = t("treeEditorHint");
+    }
     content.innerHTML = `<ul class="draft-editor">${draftEditorRow(draft.editor.tree)}</ul>`;
     button.setAttribute("aria-pressed", "true");
     button.textContent = t("finishDraftEdit");
@@ -1711,6 +1771,10 @@ async function toggleDraftEditor() {
     return false;
   }
   const editor = draft.editor;
+  if (!editor.dirty && !draft.draftId) {
+    await discardDraft(false);
+    return false;
+  }
   if (editor.dirty) {
     const commit = document.getElementById("draft-commit");
     editor.busy = true;
@@ -1726,7 +1790,7 @@ async function toggleDraftEditor() {
         return false;
       }
       state.draft = { ...next, requestId: crypto.randomUUID(), context: { ...draft.context, body: { ...draft.context.body, goal } } };
-      void requestJson(`/api/scheduler/plans/${encodeURIComponent(draft.draftId)}`, { method: "DELETE" }).catch(() => {});
+      if (draft.draftId) void requestJson(`/api/scheduler/plans/${encodeURIComponent(draft.draftId)}`, { method: "DELETE" }).catch(() => {});
     } catch (cause) {
       if (state.draft === draft) {
         error.textContent = readableError(cause);
@@ -1785,7 +1849,9 @@ function showDraft() {
   edit.textContent = t("editDraft");
   document.getElementById("draft-content").inert = false;
   document.getElementById("draft-dialog").classList.remove("editing-draft");
-  document.getElementById("draft-title").textContent = t(kind === "routine" ? "routineDraftTitle" : kind === "granularity" ? "grainDraftTitle" : "draftTitle");
+  document.getElementById("draft-intro").textContent = t("draftIntro");
+  document.getElementById("draft-regenerate").textContent = t(draft.context.treeEdit ? "reloadTree" : "regenerate");
+  document.getElementById("draft-title").textContent = t(draft.context.treeEdit ? "editTree" : kind === "routine" ? "routineDraftTitle" : kind === "granularity" ? "grainDraftTitle" : "draftTitle");
   const chips = [];
   if (draft.generationMode === "sample") chips.push(t("sampleBadge"));
   if (draft.tree) chips.push(t("draftTasks", { count: collectLeaves(draft.tree).length }));
@@ -1827,7 +1893,7 @@ async function discardDraft(announce = true) {
   const draft = state.draft;
   state.draft = null;
   document.getElementById("draft-dialog").close();
-  if (draft) {
+  if (draft?.draftId) {
     try { await requestJson(`/api/scheduler/plans/${encodeURIComponent(draft.draftId)}`, { method: "DELETE" }); }
     catch { /* An uncommitted draft never changes the saved plan. */ }
   }
@@ -2333,7 +2399,7 @@ function checklistRows(node) {
   const statuses = { PENDING: "pendingStatus", IN_PROGRESS: "activeStatus", DONE: "doneStatus", BLOCKED: "blockedStatus", SKIPPED: "skippedStatus" };
   return `<div class="check-row${node.status === "DONE" ? " done" : ""}">
     <input type="checkbox" id="${treeId("check", node.task_id)}" aria-label="${escapeHtml(title)}" data-task-id="${escapeHtml(node.task_id)}" ${node.status === "DONE" ? "checked" : ""} ${state.pendingStatus.has(node.task_id) ? "disabled" : ""} />
-    <span>${escapeHtml(title)}</span>
+    ${treeTitleButton(node)}
     <select class="task-status" id="${treeId("status", node.task_id)}" data-status-task-id="${escapeHtml(node.task_id)}" aria-label="${escapeHtml(t("statusFor", { title }))}" ${state.pendingStatus.has(node.task_id) ? "disabled" : ""}>
       ${Object.entries(statuses).map(([value, key]) => `<option value="${value}" ${node.status === value ? "selected" : ""}>${escapeHtml(t(key))}</option>`).join("")}
     </select>
@@ -2601,7 +2667,9 @@ document.getElementById("draft-dialog").addEventListener("cancel", (event) => { 
 document.getElementById("draft-regenerate").addEventListener("click", async () => {
   const request = state.draft?.context;
   await discardDraft(false);
-  if (request) await generateDraft(request);
+  if (request?.treeEdit) {
+    await openTreeEditor(request.body.projectId);
+  } else if (request) await generateDraft(request);
 });
 
 document.getElementById("calendar-panel").addEventListener("toggle", event => {
@@ -2626,7 +2694,10 @@ document.getElementById("tree-collapse-all").addEventListener("click", () => {
   setTreeExpanded(walkNodes(state.tree).filter(node => node.children?.length).map(node => node.task_id), false);
   renderBoard();
 });
+document.getElementById("tree-add-stage").addEventListener("click", () => void openTreeEditor(state.selectedProjectId, true));
 document.getElementById("board").addEventListener("click", (event) => {
+  const edit = event.target.closest("[data-tree-edit]");
+  if (edit) { void openTreeEditor(edit.dataset.treeEdit); return; }
   const toggle = event.target.closest("[data-tree-toggle]");
   if (toggle) {
     const node = walkNodes(state.tree).find(item => item.task_id === toggle.dataset.treeToggle);
