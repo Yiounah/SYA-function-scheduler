@@ -1,5 +1,6 @@
 """Acceptance of ranked drafts, evidence-backed notes and dependency-aware planning."""
 from datetime import datetime
+from itertools import groupby
 import os
 from pathlib import Path
 import tempfile
@@ -9,7 +10,7 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 from app.models.task_tree import TaskStatus
-from app.services.calendar import build_slots
+from app.services.calendar import build_slots, slot_minutes
 from app.services.granularity import adjust
 from app.services.plan_evaluator import dependency_graph, evaluation_matrix, simulated_orders
 from tests.test_adjustments import project, tree, work
@@ -56,7 +57,13 @@ class SchedulerPipelineTests(unittest.TestCase):
         self.assertEqual(draft["executionOrder"], ["p-1","p-0"])
         self.assertFalse(Path(self.state, "planner.json").exists())
         self.commit(draft)
-        self.assertEqual([s["taskId"] for s in work(self.app.state.container.planner_desk.slots)], ["p-1","p-0"])
+        saved = work(self.app.state.container.planner_desk.slots)
+        self.assertEqual(saved, work(draft["proposedSlots"]))
+        # A checklist item can span multiple work slots at a break or day boundary.
+        self.assertEqual([
+            (task_id, sum(slot_minutes(slot) for slot in slots))
+            for task_id, slots in groupby(saved, key=lambda slot: slot["taskId"])
+        ], [("p-1", 15), ("p-0", 10)])
 
     def test_local_alternative_preserves_other_branches_and_never_invents_progress(self):
         root = tree((12, 60))

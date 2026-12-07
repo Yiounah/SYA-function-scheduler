@@ -329,7 +329,10 @@ class AdjustmentAPITests(unittest.TestCase):
             return dict(zip(calls[-1], [first.title, '画出数据流', '记录一项实验局限'], strict=True))
 
         gateway = self.app.state.container.llm_gateway
-        with patch.object(gateway, '_api_key', 'fixture'), patch.object(gateway, 'replan_steps', side_effect=model):
+        with (
+            patch.multiple(gateway, _api_key='fixture', _base_url='http://test.invalid'),
+            patch.object(gateway, 'replan_steps', side_effect=model),
+        ):
             draft = self.preview('granularity', {'taskId': pending.task_id, 'shouldSplit': True, 'focusSessionId': 'test'})
         self.assertEqual([len(batch) for batch in calls], [3, 1])
         self.assertEqual(draft['warnings'], [])
@@ -349,7 +352,10 @@ class AdjustmentAPITests(unittest.TestCase):
         gateway = self.app.state.container.llm_gateway
         async def echo(goal, steps, context):
             return {step['id']: step['title'] for step in steps}
-        with patch.object(gateway, '_api_key', 'fixture'), patch.object(gateway, 'replan_steps', side_effect=echo) as model:
+        with (
+            patch.multiple(gateway, _api_key='fixture', _base_url='http://test.invalid'),
+            patch.object(gateway, 'replan_steps', side_effect=echo) as model,
+        ):
             draft = self.preview('granularity', {'taskId': 'p-0', 'level': 'finer'})
         self.assertEqual(model.await_count, 2)
         self.assertTrue(draft['warnings'][0].startswith('Check these step titles'))
