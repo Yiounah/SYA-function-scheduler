@@ -160,8 +160,12 @@ class OpenAICompatiblePlannerGateway(LLMPlannerGateway):
             '{"edits":[{"ref":2,"children":[3,{"title":"Proofread the draft","estimated_time":0.25}]}]}. '
             'Use the actual refs from the input. Keep locked branches intact. '
             'Match the requested goal, deadline and work rhythm with concrete actionable steps. '
-            'Use the language of the existing plan. Return an empty edits list if no tree change is needed.'
+            'Use relevantSkillExamples as optional suggestions only. Use the language of the existing plan. Return an empty edits list if no tree change is needed.'
         )
+        if constraints.get("requestedCandidates"):
+            instructions += (' Wrap two distinct alternative edit sets in {"candidates":[{"edits":[...]},{"edits":[...]}]}. '
+                             'Use dependencies between checklist items (depends_on is a list of existing integer refs '
+                             'or new local keys). Set expected_output for checkable results. On evaluationFeedback repair the flagged nodes.')
         return await self._request_json(instructions, json.dumps(
             {"goal": goal, "constraints": constraints, "nodes": nodes}, ensure_ascii=False, separators=(",", ":")))
 
@@ -171,16 +175,29 @@ class OpenAICompatiblePlannerGateway(LLMPlannerGateway):
             "You revise the pending steps of a project. For each work unit write a concise "
             "action with a concrete deliverable that fits its fixed minutes. Split broad work "
             "into successive distinct actions or combine related work as indicated. Preserve "
-            "the original intent, language and requirements. Return a JSON object mapping "
+            "the original intent, language and requirements. Use taskContext progress to continue from recorded work. "
+            "Skills are optional examples. On repair, use the item-specific review and already accepted titles. "
+            "Return a JSON object mapping "
             "each supplied id to its new title. Return exactly those ids."
         )
+        alternatives = context.get("requestedCandidates") and "review" not in context
+        if alternatives:
+            instructions += (' Provide two different scoped decompositions using the same given work unit ids and minutes. '
+                             'Return {"candidates":[{id:title,...},{id:title,...}]}. Each sequence must preserve prerequisites.')
         result = await self._request_json(instructions, json.dumps(
             {"goal": goal, "work_units": steps, "adjustment": context}, ensure_ascii=False))
-        if set(result) != {step["id"] for step in steps} or any(
-            not isinstance(title, str) or not title.strip() or len(title) > 500 for title in result.values()
-        ):
-            raise PlanningModelError("MODEL_RESPONSE_INVALID")
-        return {key: title.strip() for key, title in result.items()}
+        def checked(mapping):
+            if not isinstance(mapping, dict) or set(mapping) != {s["id"] for s in steps} or any(
+                not isinstance(title, str) or not title.strip() or len(title) > 500 for title in mapping.values()
+            ):
+                raise PlanningModelError("MODEL_RESPONSE_INVALID")
+            return {key: title.strip() for key, title in mapping.items()}
+        if alternatives and "candidates" in result:
+            options = result["candidates"]
+            if not isinstance(options, list) or not 1 <= len(options) <= 3:
+                raise PlanningModelError("MODEL_RESPONSE_INVALID")
+            return {"candidates": [checked(option) for option in options]}
+        return checked(result)
 
     def _compose_prompt(
         self,
@@ -197,12 +214,29 @@ class OpenAICompatiblePlannerGateway(LLMPlannerGateway):
             f"Persona: {persona.model_dump(mode='json')}\n"
             f"Strategy: {strategy_text}\n"
             f"Context: {json.dumps(context, ensure_ascii=True)}\n"
-            "Treat this as a long-horizon goal. Parents are multi-day or multi-week "
+            "When requestedCandidates is present, propose distinct decompositions, include expected_output and "
+            "explicit depends_on checklist IDs. Use confirmed notes for estimates, including estimateFactor, and "
+            "reflect on evaluationFeedback when supplied. Never create execution records. "
+            "Use relevantSkillExamples only where they serve the goal. Treat this as a long-horizon goal. Parents are multi-day or multi-week "
             "milestones; leaves are the next executable steps. Keep estimated_time in hours "
             "and produce an explicit hierarchy at least two levels deep: "
             "课题 → 阶段 → 子任务 → 清单. "
             "Write every title and description in English, even when the goal is not English."
         )
+
+    async def suggest_preferences(self, evidence: list[dict], confirmed: list[dict]) -> list:
+        reply = await self._request_json(
+            'As the same planning agent, propose at most three scheduling preferences in Chinese. '
+            'Use only repeated evidence from at least three distinct completed checklist items of the same activity. '
+            'Omit uncertain inferences and existing preferences. An observed time is not a confirmed preference. '
+            'Return {"suggestions":[{"text":"...", "activity":"reading|engineering|reasoning|general", '
+            '"evidenceIds":["..."], "estimateFactor":1.0, "preferredStart":null}]}. '
+            'Use HH:MM only when the cited observations include times. These are proposals for user confirmation.',
+            json.dumps({"evidence": evidence, "confirmed": confirmed}, ensure_ascii=False))
+        rows = reply.get("suggestions")
+        if not isinstance(rows, list) or len(rows) > 3:
+            raise PlanningModelError("MODEL_RESPONSE_INVALID")
+        return rows
 
     async def translate_nodes(self, *, target: str, nodes: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Translate task titles and descriptions. The stored plan itself stays unchanged."""

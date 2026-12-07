@@ -29,6 +29,13 @@ const COPY = {
     "treeOrder": "同级排序",
     "treeSaveFailed": "展开状态尚未保存，下次展开或收起时会重试。",
 
+    "executionRecord": "执行记录", "recordMinutes": "实际耗时（分钟）", "recordOutcome": "实际产物", "saveRecord": "保存记录",
+    "replanSubtask": "重新拆解此子任务", "deriveNotes": "从执行记录归纳偏好", "noEvidence": "当前执行记录还不能支持新的偏好建议。",
+    "plannerNotes": "规划偏好", "newPreference": "补充偏好", "noteScope": "适用任务", "noteGeneral": "通用",
+    "noteReading": "文献阅读", "noteEngineering": "工程", "noteReasoning": "推导", "noteTime": "偏好的开始时间（可选）",
+    "savePreferences": "确认并保存偏好", "confirmedNotes": "已确认的偏好（可取消勾选）", "suggestedNotes": "根据实际耗时建议的偏好",
+    "noteEvidence": "{count} 条执行记录", "nextAction": "推荐下一步", "evaluation": "候选拆解评估",
+    "selectedPlan": "选中方案 {id} · {score}/100", "planScore": "方案 {id} · {score}/100",
     "brand": "任务规划",
     "newPlan": "新建规划",
     "nav": "导航",
@@ -251,6 +258,7 @@ const COPY = {
     "wholeTree": "查看完整任务树",
     "changeTo": "调整为",
     "totalSchedule": "专注和休息时间为全部排期汇总。",
+    "reviewStepTitles": "确认前请检查这些步骤是否重复或仅有分段编号",
     "durationAdjustment": "本次按时长分段或合并，请检查每步的具体行动；未使用模型重新理解任务内容。",
     "movedTasks": "排期变化的任务",
     "totalWorkMinutes": "全部专注时间",
@@ -267,6 +275,13 @@ const COPY = {
     "affectedDetails": "查看受影响任务"
   },
   "en": {
+    "executionRecord": "Execution record", "recordMinutes": "Actual duration (minutes)", "recordOutcome": "Actual result", "saveRecord": "Save record",
+    "replanSubtask": "Replan this subtask", "deriveNotes": "Suggest from execution records", "noEvidence": "No new preference is supported by the available records.",
+    "plannerNotes": "Planning preferences", "newPreference": "Add preference", "noteScope": "Applies to", "noteGeneral": "All tasks",
+    "noteReading": "Reading", "noteEngineering": "Engineering", "noteReasoning": "Reasoning", "noteTime": "Preferred start time (optional)",
+    "savePreferences": "Confirm and save preferences", "confirmedNotes": "Saved preferences (uncheck to remove)", "suggestedNotes": "Suggestions from actual durations",
+    "noteEvidence": "{count} execution records", "nextAction": "Recommended next step", "evaluation": "Candidate review",
+    "selectedPlan": "Selected option {id} · {score}/100", "planScore": "Option {id} · {score}/100",
     "taskTree": "Task tree",
     "treeHint": "Click a title to edit, or a chevron to expand or collapse. Changes to sibling order save automatically.",
     "addStage": "Add stage",
@@ -515,6 +530,7 @@ const COPY = {
     "wholeTree": "View complete task tree",
     "changeTo": "Becomes",
     "totalSchedule": "Focus and break totals cover the whole schedule.",
+    "reviewStepTitles": "Check these steps for repeated actions or part numbers before confirming",
     "durationAdjustment": "This adjustment splits or combines work by duration. Review each next action; no model reinterpreted the task content.",
     "movedTasks": "Tasks rescheduled",
     "totalWorkMinutes": "Total focus time",
@@ -1304,6 +1320,7 @@ function treeLeaf(node, siblings) {
   return `<li class="tree-leaf ${nodeKind(node)}" data-tree-leaf-id="${escapeHtml(node.task_id)}">
     <div class="tree-leaf-label"><span>${escapeHtml(t("treeChecklist"))}</span>${reorderButtons(node, siblings)}</div>
     ${checklistRows(node)}
+    ${node.status === "DONE" ? `<button type="button" class="secondary" data-record-task="${escapeHtml(node.task_id)}">${escapeHtml(t("executionRecord"))}</button>` : ""}
     <div class="tree-leaf-meta">${escapeHtml(t("treeMinutes", { minutes }))}${node.deadline ? ` · ${escapeHtml(t("due", { date: node.deadline }))}` : ""}</div>
   </li>`;
 }
@@ -1319,6 +1336,7 @@ function treeTask(node, siblings, inheritedMatch) {
     </div>
     <div id="${treeId("children", node.task_id)}" ${expanded ? "" : "hidden"}>
       ${taskDescription(node) ? `<p class="tree-description">${escapeHtml(taskDescription(node))}</p>` : ""}
+      ${children.some(child => !draftNodeLocked(child)) ? `<button type="button" class="secondary" data-replan-subtask="${escapeHtml(node.task_id)}">${escapeHtml(t("replanSubtask"))}</button>` : ""}
       <ul class="tree-checklist">${visible.map(child => treeLeaf(child, children)).join("")}</ul>
     </div>
   </section>`;
@@ -1865,7 +1883,12 @@ function showDraft() {
   if (draft.affectedTasks) chips.push(t("adjustedTasks", { count: draft.affectedTasks.length }));
   document.getElementById("draft-summary").innerHTML = chips.map((chip) => `<span class="chip">${escapeHtml(chip)}</span>`).join("");
   document.getElementById("draft-impact").innerHTML = draftImpactHtml(draft);
-  const warnings = (draft.warnings || []).map((message) => message.startsWith("Duration-based adjustment only;") ? t("durationAdjustment") : message);
+  const reviewPrefix = "Check these step titles before confirming: ";
+  const warnings = (draft.warnings || []).map((message) => {
+    if (message.startsWith(reviewPrefix)) return t("reviewStepTitles") + " · " + message.slice(reviewPrefix.length);
+    if (message.startsWith("Duration-based adjustment only;")) return t("durationAdjustment");
+    return message;
+  });
   if (kind === "granularity" || draft.context.body.projectId) warnings.unshift(t("preservedDone"));
   if (draft.canCommit === false) warnings.unshift(t("noDraftChange"));
   const warning = document.getElementById("draft-warnings");
@@ -1883,6 +1906,20 @@ function showDraft() {
   } else if (draft.tree) content += `<ul class="draft-tree">${draftTreeHtml(draft.tree)}</ul>`;
   const slots = draft.proposedSlots || [];
   const titles = new Map(walkNodes(draft.tree).map((node) => [node.task_id, taskTitle(node)]));
+  const next = draft.executionOrder?.[0];
+  if (next && titles.has(next)) {
+    const node = walkNodes(draft.tree).find(item => item.task_id === next);
+    content += `<p><strong>${escapeHtml(t("nextAction"))}</strong> · ${escapeHtml(titles.get(next))} · ${Math.round(node.estimated_time * 60)} min</p>`;
+    if (node.expected_output) content += `<p>${escapeHtml(node.expected_output)}</p>`;
+  }
+  const review = draft.evaluation;
+  if (review) {
+    const scores = new Map();
+    for (const row of review.candidates) {
+      if (!scores.has(row.candidate) || scores.get(row.candidate).score < row.score) scores.set(row.candidate, row);
+    }
+    content += `<details><summary>${escapeHtml(t("evaluation"))} · ${escapeHtml(t("selectedPlan", {id: review.selectedCandidate, score: review.selectedScore}))}</summary><ul>${Array.from(scores.values(), row => `<li>${escapeHtml(t("planScore", {id: row.candidate, score: row.score}))}${row.issues.length ? `<ul>${row.issues.slice(0,6).map(issue => `<li>${escapeHtml(issue.title || titles.get(issue.nodeId) || issue.nodeId)} · ${escapeHtml(issue.reason)}</li>`).join("")}</ul>` : ""}</li>`).join("")}</ul></details>`;
+  }
   content += `<details><summary>${escapeHtml(t("slotsTitle"))}</summary><div class="draft-slots">${slots.slice(0, 80).map((slot) => `<div>${escapeHtml(slot.date || String(slot.startTime || "").slice(0, 10))} ${escapeHtml(slot.start || String(slot.startTime || "").slice(11, 16))}–${escapeHtml(slot.end || String(slot.endTime || "").slice(11, 16))} · ${escapeHtml(slot.kind === "recovery" ? t("longBreak") : slot.kind === "break" ? t("shortBreak") : titles.get(slot.taskId) || slot.title || slot.taskId)}</div>`).join("") || escapeHtml(t("emptySlots"))}${slots.length > 80 ? `<p>${escapeHtml(t("moreSlots", { count: slots.length - 80 }))}</p>` : ""}</div></details>`;
   document.getElementById("draft-content").innerHTML = content;
   document.getElementById("draft-error").hidden = true;
@@ -2665,6 +2702,78 @@ document.getElementById("generation-cancel").addEventListener("click", cancelGen
 document.getElementById("generation-retry").addEventListener("click", () => {
   if (state.previewRequest) void generateDraft(state.previewRequest);
 });
+let loadedNotes;
+const notesDialog = document.getElementById("notes-dialog");
+function renderNoteOptions(group, rows, label) {
+      document.getElementById(group + "-notes").innerHTML = rows.length ? `<strong>${escapeHtml(t(label))}</strong>` +
+        rows.map((row, index) => `<label><input type="checkbox" data-note-group="${group}" value="${index}" ${group === "confirmed" ? "checked" : ""}> ${escapeHtml(row.text)} ${row.preferredStart ? escapeHtml(row.preferredStart) : ""}${row.evidenceIds ? " · " + escapeHtml(t("noteEvidence", {count: row.evidenceIds.length})) : ""}</label>`).join("") : "";
+}
+document.getElementById("derive-notes").addEventListener("click", async event => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    const result = await requestJson("/api/scheduler/memory/notes/suggest", {method: "POST", body: "{}"});
+    if (!notesDialog.open) return;
+    if (result.revision !== loadedNotes.revision) throw new Error(t("reloadTree"));
+    loadedNotes.suggestions = result.suggestions;
+    renderNoteOptions("suggested", result.suggestions, "suggestedNotes");
+    if (!result.suggestions.length) document.getElementById("suggested-notes").textContent = t("noEvidence");
+  } catch (error) {
+    const message = document.getElementById("notes-error");
+    message.textContent = readableError(error); message.hidden = false;
+  } finally { button.disabled = false; }
+});
+document.getElementById("record-cancel").onclick = () => document.getElementById("execution-record").close();
+document.getElementById("record-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const dialog = document.getElementById("execution-record");
+  const field = document.getElementById("record-minutes");
+  const patch = { actualOutcome: document.getElementById("record-outcome").value.trim() };
+  patch.actualMinutes = field.value === "" ? null : field.valueAsNumber;
+  const button = event.currentTarget.querySelector('button[type="submit"]');
+  button.disabled = true;
+  try {
+    await requestJson(`/api/scheduler/tasks/${encodeURIComponent(dialog.dataset.task)}`, {
+      method: "PUT", body: JSON.stringify(patch),
+    });
+    dialog.close();
+    await fetchTree(true);
+    showToast(t("stepSaved"));
+  } catch (error) { showToast(readableError(error)); }
+  finally { button.disabled = false; }
+});
+document.getElementById("open-notes").addEventListener("click", async () => {
+  try {
+    loadedNotes = await requestJson("/api/scheduler/memory/notes");
+    const form = document.getElementById("notes-form");
+    form.reset();
+    document.getElementById("notes-error").hidden = true;
+    renderNoteOptions("confirmed", loadedNotes.notes, "confirmedNotes");
+    renderNoteOptions("suggested", loadedNotes.suggestions, "suggestedNotes");
+    notesDialog.showModal();
+  } catch (error) { showToast(readableError(error)); }
+});
+document.getElementById("notes-cancel").onclick = () => notesDialog.close();
+document.getElementById("notes-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const submit = event.submitter;
+  const notes = [...notesDialog.querySelectorAll("input[data-note-group]:checked")].map(input => {
+    const group = input.dataset.noteGroup === "confirmed" ? loadedNotes.notes : loadedNotes.suggestions;
+    return group[Number(input.value)];
+  });
+  const text = document.getElementById("note-text").value.trim();
+  if (text) notes.push({text, activity: document.getElementById("note-scope").value,
+                        preferredStart: document.getElementById("note-time").value || null});
+  try {
+    submit.disabled = true;
+    await requestJson("/api/scheduler/memory/notes", {method: "PUT", body: JSON.stringify({expectedRevision: loadedNotes.revision, notes})});
+    notesDialog.close();
+  } catch (error) {
+    const message = document.getElementById("notes-error");
+    message.textContent = readableError(error); message.hidden = false;
+  } finally { submit.disabled = false; }
+});
+
 document.getElementById("draft-edit").addEventListener("click", toggleDraftEditor);
 for (const event of ["input", "click"]) document.getElementById("draft-content").addEventListener(event, editDraftTree);
 document.getElementById("draft-commit").addEventListener("click", commitDraft);
@@ -2702,6 +2811,26 @@ document.getElementById("tree-collapse-all").addEventListener("click", () => {
 });
 document.getElementById("tree-add-stage").addEventListener("click", () => void openTreeEditor(state.selectedProjectId, true));
 document.getElementById("board").addEventListener("click", (event) => {
+  const record = event.target.closest("[data-record-task]");
+  if (record) {
+    const node = walkNodes(state.tree).find(item => item.task_id === record.dataset.recordTask);
+    const dialog = document.getElementById("execution-record");
+    dialog.dataset.task = node.task_id;
+    document.getElementById("record-task").textContent = taskTitle(node);
+    document.getElementById("record-minutes").value = node.actual_time == null ? "" : Math.round(node.actual_time * 60);
+    document.getElementById("record-outcome").value = node.actual_outcome || "";
+    dialog.showModal();
+    return;
+  }
+  const subtask = event.target.closest("[data-replan-subtask]");
+  if (subtask && state.tree) {
+    void generateDraft({kind: "plan", path: "/api/scheduler/plans/preview", body: {
+      projectId: state.tree.task_id, scopeTaskId: subtask.dataset.replanSubtask,
+      goal: state.tree.title, timezone: timezone(),
+      granularity: { fine: "finer", steady: "standard", wide: "coarser", custom: "custom" }[currentDayGrain()],
+    }});
+    return;
+  }
   const edit = event.target.closest("[data-tree-edit]");
   if (edit) { void openTreeEditor(edit.dataset.treeEdit); return; }
   const toggle = event.target.closest("[data-tree-toggle]");

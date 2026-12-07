@@ -246,6 +246,7 @@ class MemoryStore:
         task_id: str,
         new_status: TaskStatus,
         actual_time: float | None,
+        actual_outcome: str | None = None,
     ) -> StatusTransition:
         """Update node status and append execution sample for metrics evaluation."""
         async with self._lock:
@@ -262,6 +263,8 @@ class MemoryStore:
 
             old_status = node.status
             node.status = new_status
+            if actual_outcome is not None:
+                node.actual_outcome = actual_outcome
             if actual_time is not None:
                 node.actual_time = actual_time
 

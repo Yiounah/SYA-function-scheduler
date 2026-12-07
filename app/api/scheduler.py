@@ -8,7 +8,10 @@ in `app/src/types/electron.d.ts` so Dashboard integration tests can call
 
 from __future__ import annotations
 
+from uuid import uuid4
+
 import asyncio
+import math
 import json
 from datetime import date
 from typing import Any, AsyncIterator
@@ -21,7 +24,10 @@ from app.agents.voyage.engine import AppContainer
 from app.api.deps import get_container
 from app.api.schemas import InitTaskRequest, UpdateTaskStatusRequest
 from app.models.task_tree import TaskNode, TaskStatus
+from app.core.llm.gateway import PlanningModelError
+from app.services.planner_memory import Preference, suggest_notes, activity, evidence_for_notes
 from app.services.planner_desk import (
+    failure,
     ConcurrentPlannerWrite,
     commit_draft,
     config_view,
@@ -60,6 +66,7 @@ FUNCTION_MANIFEST: dict[str, Any] = {
         "task-storage",
         "hierarchical-task-tree",
         "custom-task-granularity",
+        "candidate-evaluation", "planning-preferences", "checklist-dependencies",
         "rolling-wave-planning",
         "adaptive-replanning",
         "voyage-runtime",
@@ -178,13 +185,23 @@ async def scheduler_update_task(
     status = parse_task_status(body.get("status"))
     if "status" in body and status is None:
         raise HTTPException(status_code=422, detail="Unknown task status")
+    actual_minutes = body.get("actualMinutes")
+    if actual_minutes is not None:
+        try:
+            actual_minutes = float(actual_minutes)
+        except (TypeError, ValueError, OverflowError):
+            raise HTTPException(status_code=422, detail="Invalid actual duration.") from None
+        if not math.isfinite(actual_minutes) or actual_minutes < 0:
+            raise HTTPException(status_code=422, detail="Actual minutes must be a nonnegative finite duration.")
+    if body.get("actualOutcome") is not None and (not isinstance(body["actualOutcome"], str) or len(body["actualOutcome"]) > 1000):
+        raise HTTPException(status_code=422, detail="Describe the actual outcome in at most 1000 characters.")
     if status is not None:
-        actual_minutes = body.get("actualMinutes")
         await publish_status_update(
             task_id=task_id,
             body=UpdateTaskStatusRequest(
                 status=status,
-                actual_time=(float(actual_minutes) / 60 if actual_minutes else None),
+                actual_time=(float(actual_minutes) / 60 if actual_minutes is not None else None),
+                actual_outcome=body.get("actualOutcome"),
             ),
             container=container,
             source="scheduler_api",
@@ -196,6 +213,10 @@ async def scheduler_update_task(
             raise KeyError(task_id)
         if body.get("title"):
             node.title = str(body["title"])
+        if status is None and "actualMinutes" in body:
+            node.actual_time = actual_minutes / 60 if actual_minutes is not None else None
+        if status is None and "actualOutcome" in body:
+            node.actual_outcome = str(body["actualOutcome"] or "")[:1000]
         if "description" in body:
             node.description = str(body.get("description") or "")
         if "deadline" in body:
@@ -236,6 +257,10 @@ async def scheduler_delete_task(
     def mutator(root: TaskNode) -> dict[str, str]:
         if root.task_id == task_id:
             raise ValueError("Cannot delete root task")
+        target = root.find_node(task_id)
+        deleted = {n.task_id for n in target.iter_nodes()} if target else set()
+        if any(deleted.intersection(n.depends_on) for n in root.iter_leaves() if n.task_id not in deleted):
+            raise ValueError("Remove or replace the dependent checklist links before deleting.")
         if not remove_from(root):
             raise KeyError(task_id)
         return {"taskId": task_id}
@@ -300,9 +325,15 @@ async def scheduler_reorder_tasks(
 
         # The store callback advances revision and persists the tree together
         # with rebuilt pending slots; executed slots and the active project stay put.
+        desk = container.planner_desk
+        record = {"event": "schedule.order_changed", "id": uuid4().hex, "payload": {"projectId": owner.voyage.voyage_id,
+                  "adjustment": {"kind": "reorder", "scopeTaskId": parent.task_id, "activity": activity(parent.title),
+                                 "revision": desk.revision + 1, "order": body.task_ids}}}
+        desk.events.append(record)
         try:
             await container.memory_store.mutate_tree(mutator, activate=False)
         except OSError as exc:
+            desk.events.remove(record)
             raise HTTPException(
                 status_code=409 if isinstance(exc, ConcurrentPlannerWrite) else 503,
                 detail="Task order could not be saved; reload before retrying",
@@ -338,12 +369,79 @@ async def scheduler_update_config(
     return _bridge_result(await update_config(container, container.planner_desk, body))
 
 
+class ConfirmNotes(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expectedRevision: int = Field(ge=0, strict=True)
+    notes: list[Preference] = Field(max_length=50)
+
+
+@router.get("/api/scheduler/memory/notes")
+async def read_notes(container: AppContainer = Depends(get_container)):
+    desk = container.planner_desk
+    async with desk.lock:
+        proposals = suggest_notes(await container.memory_store.list_projects())
+        return function_ok({"revision": desk.revision, "notes": desk.notes, "suggestions":
+                            [p for p in proposals if not any(n["text"] == p["text"] for n in desk.notes)]})
+
+
+@router.post("/api/scheduler/memory/notes/suggest")
+async def derive_notes(container: AppContainer = Depends(get_container)):
+    desk = container.planner_desk
+    async with desk.lock:
+        revision = desk.revision
+        confirmed = list(desk.notes)
+        evidence = evidence_for_notes(await container.memory_store.list_projects(), desk.overrides)
+    by_id = {r["id"]: r for r in evidence}
+    suggestions = []
+    if len(evidence) >= 3:
+        try:
+            rows = await container.llm_gateway.suggest_preferences(evidence, confirmed)
+            for raw in rows:
+                note = Preference.model_validate(raw)
+                ids = set(note.evidenceIds)
+                if len(ids) < 3 or not ids <= by_id.keys():
+                    continue
+                if any(by_id[k]["activity"] != note.activity for k in ids):
+                    continue
+                if note.preferredStart and any(by_id[k]["loggedMinute"] is None for k in ids):
+                    continue
+                suggestions.append(note.model_dump(exclude_none=True))
+        except PlanningModelError as exc:
+            return failure(422, exc.code, str(exc))
+        except ValueError:
+            return failure(422, "MODEL_RESPONSE_INVALID", "The planner returned an invalid preference proposal.")
+    if revision != desk.revision:
+        return failure(409, "STALE_DRAFT", "Reload preferences to use the latest execution evidence.")
+    return function_ok({"notes": confirmed, "suggestions": suggestions, "revision": revision})
+
+
+@router.put("/api/scheduler/memory/notes")
+async def confirm_notes(body: ConfirmNotes, container: AppContainer = Depends(get_container)):
+    desk = container.planner_desk
+    async with desk.lock:
+        if body.expectedRevision != desk.revision:
+            return failure(409, "STALE_DRAFT", "Reload preferences before confirming.")
+        prior = desk.notes
+        desk.notes = [n.model_dump(exclude_none=True) for n in body.notes]
+        desk.revision += 1
+        try:
+            await persist(container, desk)
+        except OSError as exc:
+            desk.notes = prior
+            desk.revision -= 1
+            return failure(409 if isinstance(exc, ConcurrentPlannerWrite) else 503,
+                           "STALE_DRAFT" if isinstance(exc, ConcurrentPlannerWrite) else "STORAGE_UNAVAILABLE",
+                           "Preferences could not be saved.")
+        return function_ok({"notes": desk.notes, "revision": desk.revision})
+
+
 class PlanPreviewRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     input: str | None = None
     goal: str | None = None
     projectId: str | None = None
+    scopeTaskId: str | None = None
     granularity: str | None = None
     availability: dict[str, Any] | None = None
     timezone: str | None = None
@@ -497,6 +595,9 @@ async def function_actions() -> FunctionResponse:
                 {"action": "timeline.get", "method": "GET", "path": "/api/scheduler/timeline"},
                 {"action": "tasks.reorder", "method": "POST", "path": "/api/scheduler/tasks/reorder"},
                 {"action": "stats.get", "method": "GET", "path": "/api/scheduler/stats"},
+                {"action": "memory.notes.suggest", "method": "POST", "path": "/api/scheduler/memory/notes/suggest"},
+                {"action": "memory.notes.get", "method": "GET", "path": "/api/scheduler/memory/notes"},
+                {"action": "memory.notes.confirm", "method": "PUT", "path": "/api/scheduler/memory/notes"},
                 {"action": "config.get", "method": "GET", "path": "/api/scheduler/config"},
                 {"action": "config.update", "method": "PUT", "path": "/api/scheduler/config"},
                 {"action": "plans.preview", "method": "POST", "path": "/api/scheduler/plans/preview"},

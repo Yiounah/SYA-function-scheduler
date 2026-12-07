@@ -58,6 +58,8 @@ def _split(node: TaskNode, target: int) -> list[TaskNode]:
         piece.source_task_ids = list(dict.fromkeys([*_sources(node), node.task_id]))
         # The draft explains this mechanical edit once. Preserve the user's
         # instructions rather than repeatedly appending a generated disclaimer.
+        if pieces:
+            piece.depends_on = [pieces[-1].task_id]
         pieces.append(piece)
     return pieces
 
@@ -66,23 +68,32 @@ def _merge(group: list[TaskNode]) -> TaskNode:
     first = group[0].model_copy(deep=True)
     first.estimated_time = sum(n.estimated_time for n in group)
     first.title = ' + '.join(dict.fromkeys(_base_title(n.title) for n in group))
+    first.expected_output = '\n'.join(dict.fromkeys(n.expected_output for n in group if n.expected_output))
+    first.depends_on = list(dict.fromkeys(k for n in group for k in n.depends_on if k not in {m.task_id for m in group}))
     first.description = '\n'.join(dict.fromkeys(n.description for n in group if n.description))
-    first.source_task_ids = list(dict.fromkeys(source for n in group for source in _sources(n)))
+    first.source_task_ids = list(dict.fromkeys(source for n in group for source in [*_sources(n), n.task_id]))
     return first
 
 
-def _rewrite(run: list[TaskNode], level: str, target: int) -> list[TaskNode]:
-    pieces = [piece for node in run for piece in (_split(node, target) if level != 'coarser' else [node])]
-    if level == 'finer':
-        return pieces
-    result, group = [], []
+def _rewrite(run, level, target, replacements, internal_links):
+    pieces, last_piece = [], {}
+    for node in run:
+        units = _split(node, target) if level != 'coarser' else [node]
+        last_piece[node.task_id] = units[-1].task_id
+        internal_links.update((right.task_id, left.task_id) for left, right in zip(units, units[1:]))
+        pieces.extend(units)
+    groups = []
     for piece in pieces:
-        if group and (not _compatible(group[-1], piece) or sum(n.estimated_time for n in group) + piece.estimated_time > target / 60 + 1e-8):
-            result.append(_merge(group) if len(group) > 1 else group[0])
-            group = []
-        group.append(piece)
-    if group:
-        result.append(_merge(group) if len(group) > 1 else group[0])
+        if (not groups or level == 'finer' or not _compatible(groups[-1][-1], piece)
+                or sum(n.estimated_time for n in groups[-1]) + piece.estimated_time > target / 60 + 1e-8):
+            groups.append([])
+        groups[-1].append(piece)
+    result, merged_ids = [], {}
+    for group in groups:
+        combined = _merge(group) if len(group) > 1 else group[0]
+        result.append(combined)
+        merged_ids.update((n.task_id, combined.task_id) for n in group)
+    replacements.update((key, merged_ids[last]) for key, last in last_piece.items())
     return result
 
 
@@ -108,6 +119,9 @@ def adjust(root: TaskNode, task_id: str, level: str, target: int, *, eligible: s
                 used += neighbour.estimated_time * 60
     if eligible is not None:
         selected.intersection_update(eligible)
+    # Never rewrite prerequisites already attached to a protected execution record.
+    selected.difference_update(key for leaf in before if not adjustable(leaf) for key in leaf.depends_on)
+    replacements, internal_links = {}, set()
     changes = []
     affected = set()
     for parent in list(root.iter_nodes()):
@@ -117,7 +131,7 @@ def adjust(root: TaskNode, task_id: str, level: str, target: int, *, eligible: s
         def flush():
             if not run:
                 return
-            rewritten = _rewrite(run, level, target)
+            rewritten = _rewrite(run, level, target, replacements, internal_links)
             if [n.model_dump() for n in run] != [n.model_dump() for n in rewritten]:
                 rewritten_data = {n.task_id: n.model_dump() for n in rewritten}
                 affected.update(n.task_id for n in run if rewritten_data.get(n.task_id) != n.model_dump())
@@ -133,5 +147,11 @@ def adjust(root: TaskNode, task_id: str, level: str, target: int, *, eligible: s
         flush()
         parent.children = result
     after = list(root.iter_leaves())
+    for node in after:
+        if adjustable(node) and node.depends_on:
+            # Internal links between pieces point to the preceding piece itself.
+            node.depends_on = list(dict.fromkeys(
+                dep if (node.task_id, dep) in internal_links else replacements.get(dep, dep)
+                for dep in node.depends_on))
     preserved = sum(n.task_id in before_data and n.model_dump() == before_data[n.task_id] for n in after)
     return {'scope': 'project', 'scopeTaskId': task_id, 'changed': bool(changes), 'beforeCount': len(before), 'afterCount': len(after), 'beforeMinutes': round(sum(n.estimated_time for n in before) * 60, 6), 'afterMinutes': round(sum(n.estimated_time for n in after) * 60, 6), 'preservedCount': preserved, 'affectedCount': len(affected), 'targetMinutes': target, 'changes': changes}

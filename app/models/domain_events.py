@@ -64,6 +64,7 @@ class StatusUpdatePayload(BaseModel):
 
     task_id: str = Field(min_length=1)
     status: TaskStatus
+    actual_outcome: str | None = Field(default=None, max_length=1000)
     actual_time: float | None = Field(default=None, ge=0)
 
 

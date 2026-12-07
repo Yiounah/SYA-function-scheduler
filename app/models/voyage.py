@@ -31,6 +31,10 @@ class Voyage(BaseModel):
     goal: str = Field(min_length=1)
     persona: str = Field(min_length=1)
     deadline_days: int | None = Field(default=None, ge=1)
+    suggested_order: list[str] = Field(default_factory=list)
+    outline_order: list[str] = Field(default_factory=list)
+    scheduling_from: datetime | None = None
+    scheduling_notes: list[dict] = Field(default_factory=list)
     generation_mode: str = "unknown"
     phase: VoyagePhase = VoyagePhase.PLANNING
     human_gate_reason: str | None = None

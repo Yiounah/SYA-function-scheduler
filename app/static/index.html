@@ -19,6 +19,7 @@
           <div class="planning-tools" role="group" data-i18n-aria="rhythmSettings">
             <span class="tools-label" data-i18n="rhythmSettings">节奏设置</span>
             <button class="schedule-button" id="open-schedule" data-requires-desk disabled type="button">作息安排</button>
+            <button class="schedule-button" id="open-notes" type="button" data-requires-desk disabled data-i18n="plannerNotes">规划偏好</button>
             <button class="schedule-button" id="open-day-grain" data-requires-desk disabled type="button">任务粒度</button>
           </div>
           <div class="topbar-actions">
@@ -132,6 +133,37 @@
         </div>
       </form>
     </div>
+
+    <dialog id="execution-record" class="draft-dialog" aria-labelledby="record-title">
+      <form class="stack" id="record-form">
+        <h2 id="record-title" data-i18n="executionRecord">执行记录</h2>
+        <p id="record-task"></p>
+        <label><span data-i18n="recordMinutes">实际耗时（分钟）</span><input id="record-minutes" type="number" min="0" step="1"/></label>
+        <label><span data-i18n="recordOutcome">实际产物</span><textarea id="record-outcome" maxlength="1000"></textarea></label>
+        <div class="actions"><button type="button" class="secondary" id="record-cancel" data-i18n="cancel">取消</button>
+        <button type="submit" class="primary" data-i18n="saveRecord">保存记录</button></div>
+      </form>
+    </dialog>
+
+    <dialog id="notes-dialog" class="draft-dialog" aria-labelledby="notes-title">
+      <form class="stack" id="notes-form">
+        <h2 id="notes-title" data-i18n="plannerNotes">规划偏好</h2>
+        <div id="confirmed-notes"></div>
+        <button type="button" class="secondary" id="derive-notes" data-i18n="deriveNotes">从执行记录归纳偏好</button>
+        <div id="suggested-notes"></div>
+        <label><span data-i18n="newPreference">补充偏好</span><input id="note-text" maxlength="300"></label>
+        <div class="form-grid">
+          <label><span data-i18n="noteScope">适用任务</span><select id="note-scope">
+            <option value="general" data-i18n="noteGeneral">通用</option><option value="reading" data-i18n="noteReading">文献阅读</option>
+            <option value="engineering" data-i18n="noteEngineering">工程</option><option value="reasoning" data-i18n="noteReasoning">推导</option>
+          </select></label>
+          <label><span data-i18n="noteTime">偏好的开始时间（可选）</span><input id="note-time" type="time"></label>
+        </div>
+        <p id="notes-error" role="alert" hidden></p>
+        <div class="detail-actions"><button id="notes-cancel" type="button" class="secondary" data-i18n="cancel">取消</button>
+        <button type="submit" class="primary" data-i18n="savePreferences">确认并保存偏好</button></div>
+      </form>
+    </dialog>
 
     <div class="modal" id="schedule-modal" role="dialog" aria-modal="true" aria-labelledby="schedule-title" aria-describedby="schedule-hint">
       <form class="modal-card stack routine-form" id="schedule-form">

@@ -103,6 +103,7 @@ async def publish_status_update(
             task_id=task_id,
             status=body.status,
             actual_time=body.actual_time,
+            actual_outcome=body.actual_outcome,
         ),
     )
     await container.event_bus.publish(event)

@@ -17,6 +17,9 @@ Title = Annotated[str, Field(min_length=1)]
 
 class NewNode(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
+    key: str | None = None
+    depends_on: list[Ref | str] = Field(default_factory=list)
+    expected_output: str = ""
     title: Title
     estimated_time: Hours
     description: str = ""
@@ -26,6 +29,8 @@ class NewNode(BaseModel):
 class NodeEdit(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     ref: Ref
+    depends_on: list[Ref | str] | None = None
+    expected_output: str | None = None
     title: Title | None = None
     description: str | None = None
     estimated_time: Hours | None = None
@@ -47,6 +52,10 @@ def revision_outline(root: TaskNode) -> list[dict]:
         depth = depths[n.task_id]
         row = {"ref": i, "kind": ("goal", "stage", "task", "checklist")[min(depth, 3)],
                "title": n.title, "estimated_time": n.estimated_time}
+        if n.depends_on:
+            row["depends_on"] = [refs[key] for key in n.depends_on]
+        if n.expected_output:
+            row["expected_output"] = n.expected_output
         if n.description:
             row["description"] = n.description
         if n.children:
@@ -57,11 +66,6 @@ def revision_outline(root: TaskNode) -> list[dict]:
             locked.add(n.task_id)
         outline.append(row)
     return outline
-
-
-def _new_node(node: NewNode) -> dict:
-    return {**node.model_dump(exclude={"children"}), "task_id": uuid4().hex,
-            "children": [_new_node(child) for child in node.children]}
 
 
 def apply_revision(root: TaskNode, reply: dict) -> dict:
@@ -75,17 +79,43 @@ def apply_revision(root: TaskNode, reply: dict) -> dict:
         raise PlanningModelError("MODEL_RESPONSE_INVALID")
     refs = {n.task_id: i for i, n in enumerate(root.iter_nodes())}
 
+    identifiers = {i: key for key, i in refs.items()}
+    def allocate(node):
+        if node.key is not None:
+            if node.key in identifiers:
+                raise PlanningModelError("MODEL_RESPONSE_INVALID")
+            identifiers[node.key] = uuid4().hex
+        for child in node.children:
+            allocate(child)
+    for edit in edits:
+        for child in edit.children or []:
+            if isinstance(child, NewNode):
+                allocate(child)
+
+    def dependencies(values):
+        try:
+            return [identifiers[value] for value in values]
+        except KeyError:
+            raise PlanningModelError("MODEL_RESPONSE_INVALID") from None
+
+    def new_node(node):
+        return {**node.model_dump(exclude={"children", "key", "depends_on"}),
+                "task_id": identifiers[node.key] if node.key is not None else uuid4().hex,
+                "depends_on": dependencies(node.depends_on), "children": [new_node(child) for child in node.children]}
+
     def merge(node: dict) -> dict:
         edit = by_ref.pop(refs[node["task_id"]], None)
         children = node["children"]
         if edit:
-            node.update(edit.model_dump(exclude={"ref", "children"}, exclude_none=True))
+            node.update(edit.model_dump(exclude={"ref", "children", "depends_on"}, exclude_none=True))
+            if edit.depends_on is not None:
+                node["depends_on"] = dependencies(edit.depends_on)
         if edit and edit.children is not None:
             original = {refs[c["task_id"]]: c for c in children}
             children = []
             for child in edit.children:
                 if isinstance(child, NewNode):
-                    children.append(_new_node(child))
+                    children.append(new_node(child))
                 elif child in original:
                     children.append(merge(original.pop(child)))
                 else:

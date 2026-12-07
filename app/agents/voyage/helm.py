@@ -46,6 +46,7 @@ class Helm:
             task_id=payload.task_id,
             new_status=payload.status,
             actual_time=payload.actual_time,
+            actual_outcome=payload.actual_outcome,
         )
         await self._memory_store.set_voyage_phase(VoyagePhase.EXECUTING)
 

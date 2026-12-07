@@ -70,6 +70,18 @@ class PlannerAcceptanceTests(unittest.TestCase):
         self.assertEqual(self.commit(draft).status_code, 200)
         self.assertEqual(self.client.get('/api/v1/projects').json()['projects'][0]['generationMode'], 'sample')
 
+    def test_new_model_plan_selects_relevant_research_skill_examples(self):
+        sample_tree = self.sample()['tree']
+        gateway = self.app.state.container.llm_gateway
+        with patch.object(gateway, 'generate_task_tree', new=AsyncMock(return_value=sample_tree)) as generate:
+            for goal, expected in [('收集文献并精读一篇论文', ['paper-reading', 'paper-collection']),
+                                   ('Book a room for a seminar', [])]:
+                result = self.client.post('/api/scheduler/plans/preview', json={'goal': goal})
+                self.assertEqual(result.status_code, 200, result.text)
+                skills = generate.await_args.kwargs['context'].get('relevantSkillExamples', [])
+                self.assertEqual([(s['id'], s['version']) for s in skills], [(key, 1) for key in expected])
+        self.assertEqual(self.client.get('/api/v1/projects').json()['projects'], [])
+
     def test_editing_public_draft_preserves_execution_and_round_trips_source_ids(self):
         draft = self.sample()
         self.commit(draft)
