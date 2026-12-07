@@ -846,7 +846,7 @@ try {
   await stop();
   await launch();
   await expect(page.locator('#entry-modal')).not.toBeVisible();
-  await expect(page.locator('#open-day-grain')).toContainText('自定义时长 20m');
+  await expect(page.locator('#open-day-grain')).toContainText('自定义时长（20 分钟）');
   await expect.poll(async () => (await projects()).length).toBe(beforeRestart.projects.length);
   const afterRestart = await snapshot();
   assert.deepEqual(afterRestart, beforeRestart);

@@ -118,9 +118,9 @@
         <label>
           <span data-i18n="planningGrain">规划粒度</span>
           <select id="persona" name="persona">
-            <option value="macro" data-i18n="personaMacro">远距里程碑</option>
-            <option value="balanced" selected data-i18n="personaBalanced">均衡推进</option>
-            <option value="micro" data-i18n="personaMicro">近距拆细</option>
+            <option value="micro" data-grain-label="fine">细粒度（25 分钟）</option>
+            <option value="balanced" selected data-grain-label="steady">中等粒度（45 分钟）</option>
+            <option value="macro" data-grain-label="wide">粗粒度（90 分钟）</option>
           </select>
         </label>
         <div class="desk-form-connection hint" role="status">
@@ -214,7 +214,13 @@
           <label><span data-i18n="lunch">午饭</span><div class="period-row"><input id="entry-lunch-start" type="time" required value="12:00" data-i18n-aria="lunchStart" aria-describedby="entry-hint"/><input id="entry-lunch-end" type="time" required value="14:00" data-i18n-aria="lunchEnd" aria-describedby="entry-hint"/></div><p class="field-error" id="entry-lunch-error" hidden></p></label>
           <label><span data-i18n="dinner">晚饭</span><div class="period-row"><input id="entry-dinner-start" type="time" required value="18:00" data-i18n-aria="dinnerStart" aria-describedby="entry-hint"/><input id="entry-dinner-end" type="time" required value="20:00" data-i18n-aria="dinnerEnd" aria-describedby="entry-hint"/></div><p class="field-error" id="entry-dinner-error" hidden></p></label>
         </div></details>
-        <label><span data-i18n="planningGrain">规划粒度</span><select id="entry-persona"><option value="macro" data-i18n="personaMacro">远距里程碑</option><option value="balanced" selected data-i18n="personaBalanced">均衡推进</option><option value="micro" data-i18n="personaMicro">近距拆细</option></select></label>
+        <label><span data-i18n="planningGrain">规划粒度</span>
+          <select id="entry-persona">
+            <option value="micro" data-grain-label="fine">细粒度（25 分钟）</option>
+            <option value="balanced" selected data-grain-label="steady">中等粒度（45 分钟）</option>
+            <option value="macro" data-grain-label="wide">粗粒度（90 分钟）</option>
+          </select>
+        </label>
         <div class="detail-actions"><button class="primary" id="enter-planner" type="submit" data-i18n="enterPlanner">预览我的作息</button></div>
       </form>
     </div>
@@ -247,19 +253,22 @@
     <div class="modal" id="grain-modal" role="dialog" aria-modal="true" aria-labelledby="grain-title">
       <div class="modal-card stack">
         <div><p class="eyebrow">GRANULARITY</p><h2 id="grain-title" data-i18n="dayGrain">任务粒度</h2></div>
-        <p class="hint" data-i18n="dayGrainHint">选择固定 25、45、90 分钟，或自定义时长；四项只能选一项。确认草案后才会调整，已完成和进行中的任务保留。</p>
+        <p class="hint" data-i18n="dayGrainHint">选择每个待办步骤的目标时长，预览后确认调整。</p>
         <label><span data-i18n="adjustTarget">调整范围</span><select id="grain-target"></select></label>
         <p class="hint" id="grain-reason" hidden></p>
         <fieldset class="grain-choices" id="grain-choices">
-          <legend data-i18n="grainChooseOne">粒度设定（四选一）</legend>
-          <label class="grain-choice" data-grain="fine"><input type="radio" name="grain-mode" value="fine" /><span data-i18n="grainFine">更细 · 25 分钟</span></label>
-          <label class="grain-choice" data-grain="steady"><input type="radio" name="grain-mode" value="steady" /><span data-i18n="grainSteady">标准 · 45 分钟</span></label>
-          <label class="grain-choice" data-grain="wide"><input type="radio" name="grain-mode" value="wide" /><span data-i18n="grainWide">更粗 · 90 分钟</span></label>
-          <div class="target-duration grain-custom" id="grain-custom">
-            <label class="grain-custom-label"><input type="radio" name="grain-mode" value="custom" data-grain="custom" /><span data-i18n="grainCustom">自定义时长</span></label>
-            <label><span data-i18n="targetMinutes">每个步骤的目标时长（分钟）</span><input id="grain-target-minutes" type="number" min="5" max="120" step="1" value="45" required aria-describedby="grain-detail" /></label><p class="hint" id="grain-detail"></p>
+          <legend data-i18n="grainChooseOne">每步目标粒度</legend>
+          <div class="grain-presets">
+            <label class="grain-choice" data-grain="fine"><input type="radio" name="grain-mode" value="fine" /><span data-grain-label="fine">细粒度（25 分钟）</span></label>
+            <label class="grain-choice" data-grain="steady"><input type="radio" name="grain-mode" value="steady" /><span data-grain-label="steady">中等粒度（45 分钟）</span></label>
+            <label class="grain-choice" data-grain="wide"><input type="radio" name="grain-mode" value="wide" /><span data-grain-label="wide">粗粒度（90 分钟）</span></label>
+          </div>
+          <div class="grain-custom" id="grain-custom">
+            <label class="grain-custom-label"><input type="radio" name="grain-mode" value="custom" /><span data-i18n="grainCustom">自定义时长</span></label>
+            <label><span data-i18n="customMinutes">单步时长（分钟）</span><input id="grain-target-minutes" type="number" min="5" max="120" step="1" value="45" required aria-describedby="grain-detail" /></label>
           </div>
         </fieldset>
+        <p class="hint" id="grain-detail" aria-live="polite"></p>
         <p class="selection-summary" id="grain-selection-summary" aria-live="polite"></p>
         <div class="detail-actions">
           <button class="secondary" id="grain-cancel" type="button" data-i18n="cancel">取消</button>

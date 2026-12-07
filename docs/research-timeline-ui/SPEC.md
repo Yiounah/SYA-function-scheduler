@@ -56,7 +56,7 @@ repo: `SYA-function-scheduler` (SYA-UI submodule `function/scheduler`)
 
 本次用户后续调整 CAP-4/CAP-9，不新增需求编号：
 
-- 粒度四选一：更细固定 25 分钟、标准固定 45 分钟、更粗固定 90 分钟，或自定义 5–120 的整数分钟。输入自定义时自动取消预设；选择预设不再读入自定义数字。
+- 界面提供三档：细粒度（25 分钟）、中等粒度（45 分钟）、粗粒度（90 分钟）。三个预设下方单设自定义时长输入框。自定义与预设互斥，确认后按实际分钟数保存、回显。
 - 新预设请求只传 `level: finer | standard | coarser`；自定义传 `level: custom`、`targetMinutes`。旧“预设 + 非默认目标分钟”的合法请求规范化为 custom，预览/持久化/重启回读不得再显示成固定预设。保留既有拆分合并算法、草案确认、来源和执行保护。
 - 日视图为“每日行动日历”，周/月视图为“每周行动周报”和“每月行动月历”；按 2026-10-29 最新确认，三个视图使用同样的行动卡片列表，替换原研究周报横条和月历网格。直接复用主库 `ScheduleCalendar`、`TaskEditor`、`model`、`granularity`，由 `build:scheduler-calendar` 编译同源共享产物，Shadow DOM 隔离样式，`source-manifest.json` 可核对源码和产物哈希。
 - “调整 / 延期”必须打开可见的模态编辑器，内容、说明、安排日期、截止日期通过既有 `tasks.update` 保存；取消不写，失败保留输入并显示错误。

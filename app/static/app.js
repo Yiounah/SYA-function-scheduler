@@ -110,9 +110,6 @@ const COPY = {
     "saveSchedule": "预览作息调整",
     "needSchedule": "请先修正标红的时间：开始必须早于结束，午饭和晚饭不计入工时。",
     "planningGrain": "规划粒度",
-    "personaMacro": "远距里程碑",
-    "personaBalanced": "均衡推进",
-    "personaMicro": "近距拆细",
     "cancel": "取消",
     "generateTimeline": "生成时间轴",
     "needGoal": "请先写下长程目标。",
@@ -127,24 +124,17 @@ const COPY = {
     "focusApply": "预览建议",
     "focusKeep": "保持当前作息",
     "dayGrain": "任务粒度",
-    "dayGrainHint": "选择固定 25、45、90 分钟，或自定义时长；四项只能选一项。确认草案后才会调整，已完成和进行中的任务保留。",
+    "dayGrainHint": "选择每个待办步骤的目标时长，预览后确认调整。",
     "dayGrainNote": "系统只提出建议，确认草案后才调整未开始的任务。",
-    "grainFine": "更细 · 25 分钟",
-    "grainSteady": "标准 · 45 分钟",
-    "grainWide": "更粗 · 90 分钟",
     "grainCustom": "自定义时长",
-    "grainChooseOne": "粒度设定（四选一）",
-    "grainCustomDetail": "5–120 分钟；输入会切换到自定义，仅当前选项生效。",
-    "grainPresetDetail": "当前使用固定 {minutes} 分钟。输入下方时长会切换到自定义。",
+    "customMinutes": "单步时长（分钟）",
+    "grainCustomDetail": "可输入 5–120 的整数分钟。",
+    "grainChooseOne": "每步目标粒度",
     "grainFineDetail": "按目标时长拆分较长清单，请检查每段具体要做什么。",
     "grainSteadyDetail": "按目标时长拆分或合并未开始的同级清单。",
     "grainWideDetail": "合并适合连续处理的未开始清单。",
     "grainUseToday": "预览调整",
-    "grainFineName": "更细",
-    "grainSteadyName": "标准",
-    "grainWideName": "更粗",
-    "grainSuggestFineTitle": "把今天拆细",
-    "grainSuggestWideTitle": "把今天的跨度放大",
+    "grainSuggestTitle": "建议使用{grain}",
     "grainSuggestOverdue": "今天有 {count} 项过了计划时间还未完成。可以预览约 25 分钟一段的安排，再检查每段的具体行动。",
     "grainSuggestOverrun": "有任务的记录时长超过了预计。可以预览约 25 分钟一段的安排，再检查每段的具体行动。",
     "grainSuggestFlow": "今天已完成 {count} 项，且没有逾期任务。可以预览合并相邻清单，安排约 90 分钟的连续工作。",
@@ -243,7 +233,6 @@ const COPY = {
     "cyclesBeforeRecovery": "每几轮安排长休息",
     "cycleHint": "休息会占用可用时间窗口，预览会展示任务是否顺延。",
     "mealSettings": "用餐时间（不计入可用时间）",
-    "targetMinutes": "每个步骤的目标时长（分钟）",
     "targetRange": "{min}–{max} 分钟；{detail}",
     "selectedWork": "待调整 {count} 项 · 预计 {minutes} 分钟 · 保护 {preserved} 项已执行任务",
     "beforeLabel": "调整前",
@@ -382,9 +371,6 @@ const COPY = {
     "saveSchedule": "Preview routine change",
     "needSchedule": "Fix the times in red: start must be earlier than end, and meals are not work time.",
     "planningGrain": "Planning grain",
-    "personaMacro": "Distant milestones",
-    "personaBalanced": "Balanced",
-    "personaMicro": "Fine-grained",
     "cancel": "Cancel",
     "generateTimeline": "Generate timeline",
     "needGoal": "Write a long-horizon goal first.",
@@ -399,24 +385,17 @@ const COPY = {
     "focusApply": "Preview suggestion",
     "focusKeep": "Keep current hours",
     "dayGrain": "Task granularity",
-    "dayGrainHint": "Choose one fixed duration (25, 45 or 90 minutes), or a custom duration. Confirm the draft before applying; completed and active tasks are preserved.",
+    "dayGrainHint": "Choose a target duration per pending step, then preview and confirm the change.",
     "dayGrainNote": "This is a suggestion. Only confirmation changes not-yet-started tasks.",
-    "grainFine": "Finer · 25 min",
-    "grainSteady": "Standard · 45 min",
-    "grainWide": "Coarser · 90 min",
     "grainCustom": "Custom duration",
-    "grainChooseOne": "Duration setting (choose one)",
-    "grainCustomDetail": "5–120 minutes. Typing selects custom; only the selected option applies.",
-    "grainPresetDetail": "Using a fixed {minutes} minutes. Entering a duration below switches to custom.",
+    "customMinutes": "Minutes per step",
+    "grainCustomDetail": "Enter a whole number from 5 to 120.",
+    "grainChooseOne": "Target granularity per step",
     "grainFineDetail": "Split longer items by target duration; review what to do in each segment.",
     "grainSteadyDetail": "Split or combine unstarted sibling items to fit the target duration.",
     "grainWideDetail": "Combine suitable unstarted steps into a continuous block.",
     "grainUseToday": "Preview adjustment",
-    "grainFineName": "Finer",
-    "grainSteadyName": "Standard",
-    "grainWideName": "Wider",
-    "grainSuggestFineTitle": "Split today more finely",
-    "grainSuggestWideTitle": "Widen today's span",
+    "grainSuggestTitle": "Try {grain}",
     "grainSuggestOverdue": "{count} items today are still open after their planned time. Split today into about 25-minute steps you can start right away.",
     "grainSuggestOverrun": "A task’s recorded time exceeds its estimate. Preview roughly 25-minute segments and review each next action.",
     "grainSuggestFlow": "You finished {count} items today with nothing overdue. Preview combining adjacent items into roughly 90-minute work periods.",
@@ -515,7 +494,6 @@ const COPY = {
     "cyclesBeforeRecovery": "Cycles before a long break",
     "cycleHint": "Breaks use available time. Preview shows whether work moves to later times.",
     "mealSettings": "Meal periods (excluded from availability)",
-    "targetMinutes": "Target length per step (minutes)",
     "targetRange": "{min}–{max} minutes; {detail}",
     "selectedWork": "{count} items · {minutes} estimated minutes · {preserved} executed items protected",
     "beforeLabel": "Before",
@@ -551,7 +529,7 @@ const COPY = {
 const PROJECT_COLORS = ["#5aa779", "#0f766e", "#d97706", "#7c3aed", "#e11d48", "#16a34a", "#0891b2", "#c026d3"];
 
 // Exported from SYA-UI's granularity.ts with the shared calendar bundle.
-const { GRAIN_CHOICES, CUSTOM_GRAIN_MIN, CUSTOM_GRAIN_MAX, grainFromSaved, grainMinutes, grainRequest, validCustomTarget } = window.SyaSchedulerGrain;
+const { GRAIN_PRESETS, grainLabel, GRAIN_CHOICES, CUSTOM_GRAIN_MIN, CUSTOM_GRAIN_MAX, grainFromSaved, grainMinutes, grainRequest, validCustomTarget } = window.SyaSchedulerGrain;
 const CYCLE_FIELDS = { focusMinutes: ["focus-minutes", 45], breakMinutes: ["break-minutes", 5], recoveryMinutes: ["recovery-minutes", 15], cyclesBeforeRecovery: ["cycles", 4] };
 
 const state = {
@@ -562,6 +540,7 @@ const state = {
   tree: null,
   ws: null,
   inflight: false,
+  customGrainMinutes: 45,
   planningModel: "",
   calendarView: "day",
   treeDisclosure: loadTreeDisclosure(),
@@ -606,7 +585,6 @@ const state = {
   committing: false,
   monitor: null,
   pendingStatus: new Set(),
-  customGrainMinutes: 45,
 };
 
 const toast = document.getElementById("toast");
@@ -634,6 +612,9 @@ function applyStaticCopy() {
   document.getElementById("lang-toggle").setAttribute("aria-label", t("language"));
   document.querySelectorAll("[data-i18n]").forEach((el) => {
     el.textContent = t(el.dataset.i18n);
+  });
+  document.querySelectorAll("[data-grain-label]").forEach((el) => {
+    el.textContent = grainLabel(GRAIN_PRESETS[el.dataset.grainLabel].value, state.locale);
   });
   document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
     el.placeholder = t(el.dataset.i18nPlaceholder);
@@ -878,7 +859,7 @@ async function pullSharedDesk() {
     }
     state.planningModel = config.llm?.model || "";
     state.rest = config.rest || "";
-    state.appliedGrainTarget = config.todayGrain?.date === ymd(startOfDay(new Date())) ? config.todayGrain.targetMinutes : null;
+    state.savedDayGrain = config.todayGrain || null;
     for (const [key, [, fallback]] of Object.entries(CYCLE_FIELDS)) state.cycle[key] = Number.isFinite(config[key]) ? config[key] : fallback;
     const start = minutesFromClock(config.workStart) ?? desk.periodStart;
     const end = minutesFromClock(config.workEnd) ?? desk.periodEnd;
@@ -1713,7 +1694,7 @@ function draftEditorRow(node, depth = 0, parentLocked = false) {
 function newDraftNode(depth, parentId) {
   const taskId = crypto.randomUUID();
   return { task_id: taskId, parent_id: parentId, title: t("newDraftNodes")[depth], status: "PENDING",
-    estimated_time: grainMinutes(currentDayGrain(), state.appliedGrainTarget ?? 45) / 60,
+    estimated_time: grainMinutes(currentDayGrain(), state.savedDayGrain?.targetMinutes ?? 45) / 60,
     children: depth < 3 ? [newDraftNode(depth + 1, taskId)] : [] };
 }
 
@@ -1852,7 +1833,7 @@ function draftImpactHtml(draft) {
   const summary = draft.changeSummary;
   if (!summary) return "";
   if (draft.context.kind === "granularity") {
-    return `<div class="impact-metrics">${impactMetric(t("checklistCount"), `${summary.beforeCount} → ${summary.afterCount}`)}${impactMetric(t("estimateMinutes"), `${summary.beforeMinutes} → ${summary.afterMinutes}`)}${impactMetric(t("protectedCount"), summary.preservedCount)}</div><p class="impact-note">${escapeHtml(t("targetStep"))} · ${escapeHtml(t("minuteValue", { minutes: summary.targetMinutes }))}</p>`;
+    return `<div class="impact-metrics">${impactMetric(t("checklistCount"), `${summary.beforeCount} → ${summary.afterCount}`)}${impactMetric(t("estimateMinutes"), `${summary.beforeMinutes} → ${summary.afterMinutes}`)}${impactMetric(t("protectedCount"), summary.preservedCount)}</div><p class="impact-note">${escapeHtml(t("targetStep"))} · ${escapeHtml(grainLabel(summary.targetMinutes, state.locale, draft.context.grain === "custom"))}</p>`;
   }
   if (draft.context.kind === "routine") {
     return `<div class="before-after"><div><h3>${escapeHtml(t("beforeLabel"))}</h3>${routineDescription(draft.beforeRoutine)}</div><div><h3>${escapeHtml(t("afterLabel"))}</h3>${routineDescription(draft.suggestion || draft.context.body)}</div></div><div class="impact-metrics">${impactMetric(t("movedTasks"), summary.movedCount ?? 0)}${impactMetric(t("totalWorkMinutes"), t("minuteValue", { minutes: summary.workMinutes ?? 0 }))}${impactMetric(t("totalBreakMinutes"), t("minuteValue", { minutes: summary.breakMinutes ?? 0 }))}</div><p class="impact-note">${escapeHtml(t("totalSchedule"))} ${summary.availableMinutesPerDay != null ? escapeHtml(t("availableWindow", { minutes: summary.availableMinutesPerDay })) : ""}${summary.overflowCount ? ` · ${escapeHtml(t("overflowTasks", { count: summary.overflowCount }))}` : ""}</p>`;
@@ -2414,25 +2395,22 @@ function noteActualWork(taskId, status) {
 }
 function currentDayGrain() {
   const today = ymd(startOfDay(new Date()));
+  if (state.savedDayGrain?.date === today) {
+    return grainFromSaved(state.savedDayGrain.level, state.savedDayGrain.targetMinutes);
+  }
   try {
     const parsed = JSON.parse(window.localStorage.getItem("focusflow.dayGrain") || "{}");
-    if (GRAIN_CHOICES.includes(parsed[today])) return grainFromSaved(parsed[today], state.appliedGrainTarget ?? undefined);
+    if (parsed[today] === "custom" || GRAIN_CHOICES.includes(parsed[today])) return grainFromSaved(parsed[today]);
   } catch {
     // Keep the steady span when the saved value cannot be read.
   }
   return "steady";
 }
-function grainName(grain) {
-  if (grain === "custom") return t("grainCustom");
-  if (grain === "fine") return t("grainFineName");
-  if (grain === "wide") return t("grainWideName");
-  return t("grainSteadyName");
-}
 function renderDayGrainButton() {
   const button = document.getElementById("open-day-grain");
   const grain = currentDayGrain();
-  const minutes = grainMinutes(grain, state.appliedGrainTarget ?? 45);
-  const label = `${t("dayGrain")} · ${grainName(grain)} ${minutes}m`;
+  const minutes = grainMinutes(grain, state.savedDayGrain?.targetMinutes ?? 45);
+  const label = `${t("dayGrain")} · ${grainLabel(minutes, state.locale, grain === "custom")}`;
   button.textContent = label;
   button.setAttribute("aria-label", label);
 }
@@ -2491,7 +2469,7 @@ function assessToday() {
   return null;
 }
 function paintDayGrainSuggestion(suggestion) {
-  document.getElementById("grain-suggest-title").textContent = t(suggestion.direction === "wide" ? "grainSuggestWideTitle" : "grainSuggestFineTitle");
+  document.getElementById("grain-suggest-title").textContent = t("grainSuggestTitle", { grain: grainLabel(GRAIN_PRESETS[suggestion.direction].value, state.locale) });
   const key = suggestion.reason === "flow"
     ? "grainSuggestFlow"
     : suggestion.reason === "overrun"
@@ -2552,7 +2530,8 @@ function paintGrainChoices(grain, resetTarget = true) {
   input.min = String(CUSTOM_GRAIN_MIN);
   input.max = String(CUSTOM_GRAIN_MAX);
   if (resetTarget) input.value = Number.isNaN(state.customGrainMinutes) ? "" : String(state.customGrainMinutes);
-  document.getElementById("grain-detail").textContent = grain === "custom" ? t("grainCustomDetail") : t("grainPresetDetail", { minutes: grainMinutes(grain, state.customGrainMinutes) });
+  const detail = { fine: "grainFineDetail", steady: "grainSteadyDetail", wide: "grainWideDetail", custom: "grainCustomDetail" };
+  document.getElementById("grain-detail").textContent = t(detail[grain]);
   updateGrainSelection();
 }
 function updateGrainSelection() {
@@ -2568,7 +2547,7 @@ function updateGrainSelection() {
 
 function openDayGrain() {
   if (!state.projects.length) return showToast(t("noAdjustableTask"));
-  if (currentDayGrain() === "custom" && validCustomTarget(state.appliedGrainTarget)) state.customGrainMinutes = state.appliedGrainTarget;
+  if (currentDayGrain() === "custom" && validCustomTarget(state.savedDayGrain?.targetMinutes)) state.customGrainMinutes = state.savedDayGrain.targetMinutes;
   paintGrainChoices(currentDayGrain());
   const options = state.projects.flatMap((project) => {
     const unfinished = walkNodes(project.tree).filter((node) => node.task_id !== project.tree.task_id && (node.task_id === state.monitor?.taskId || collectLeaves(node).some((leaf) => !["DONE", "SKIPPED", "IN_PROGRESS"].includes(leaf.status))));

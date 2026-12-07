@@ -907,6 +907,17 @@ html[data-theme='dark'] ::-webkit-scrollbar-thumb { background: rgba(255, 255, 2
   .sya-workspace-heading { border-radius: 0; }
   .sya-reminder { right: 16px; bottom: 112px; }
 }
+
+/* Scheduler owns the task surface; the global SYA navigation stays available. */
+.sya-workspace[data-module="schedule"] { height: calc(100dvh - var(--electron-titlebar-height, 0px)); min-height: 0; }
+.sya-workspace[data-module="schedule"] .sya-workspace-main { display: flex; flex-direction: column; overflow: hidden; }
+.sya-workspace[data-module="schedule"] .sya-workspace-heading { flex: none; }
+.sya-workspace[data-module="schedule"] .sya-workspace-content { display: flex; flex: 1; min-height: 0; padding-bottom: 0; }
+.sya-scheduler-surface { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+@media (max-width: 760px) {
+  .sya-workspace[data-module="schedule"] { display: flex; flex-direction: column; }
+  .sya-workspace[data-module="schedule"] .sya-workspace-main { min-height: 0; }
+}
 .backdrop\:bg-black\/30::backdrop {
   background-color: rgb(0 0 0 / 0.3);
 }
