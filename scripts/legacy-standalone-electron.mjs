@@ -473,7 +473,7 @@ try {
   await closeSuggestions();
   await page.locator('#open-day-grain').click();
   await page.locator('#grain-target').selectOption(current.tree.task_id);
-  for (const [choice, level, minutes] of [['fine','finer',25],['steady','standard',45],['wide','coarser',90]]) {
+  for (const [choice, level, minutes] of [['fine','finer',30],['steady','standard',45],['wide','coarser',60]]) {
     // A retained custom value must never override a subsequently selected preset.
     await page.locator('#grain-target-minutes').fill('17');
     await expect(page.locator('input[name="grain-mode"][value="custom"]')).toBeChecked();
@@ -495,7 +495,7 @@ try {
   await expect(page.locator('#grain-apply')).toBeDisabled();
   await page.locator('input[name="grain-mode"][value="fine"]').check();
   await expect(page.locator('#grain-apply')).toBeEnabled();
-  await record('25/45/90-minute presets are mutually exclusive and never send custom target overrides');
+  await record('30/45/60-minute presets are mutually exclusive and never send custom target overrides');
   await page.locator('[data-grain="fine"]').click();
   await page.locator('#grain-target-minutes').fill('20');
   await expect(page.locator('input[name="grain-mode"][value="custom"]')).toBeChecked();

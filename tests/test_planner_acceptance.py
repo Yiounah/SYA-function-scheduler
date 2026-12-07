@@ -57,6 +57,14 @@ class PlannerAcceptanceTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         return response.json()['data']
 
+    def splittable_sample(self):
+        tree = self.sample()['tree']
+        for step in leaves(tree):
+            step['estimated_time'] = 0.75
+        response = self.client.post('/api/scheduler/plans/preview', json={'goal': tree['title'], 'tree': tree})
+        self.assertEqual(response.status_code, 200, response.text)
+        return response.json()['data']
+
     def commit(self, draft, request='confirm-1'):
         return self.client.post(f"/api/scheduler/plans/{draft['draftId']}/commit", json={'expectedRevision': draft['baseRevision'], 'requestId': request})
 
@@ -183,7 +191,7 @@ class PlannerAcceptanceTests(unittest.TestCase):
         self.assertEqual(len(self.client.get('/api/v1/projects').json()['projects']), 1)
 
     def test_status_changes_invalidate_old_draft_and_preserve_done_work(self):
-        original = self.sample()
+        original = self.splittable_sample()
         self.commit(original)
         leaf = leaves(original['tree'])[0]
         grain = self.client.post('/api/scheduler/granularity/preview', json={'taskId': original['tree']['task_id'], 'level': 'finer'}).json()['data']
@@ -200,7 +208,7 @@ class PlannerAcceptanceTests(unittest.TestCase):
         self.assertEqual(sum(e['event'] == 'schedule.task_completed' for e in telemetry), 1)
 
     def test_monitor_on_running_leaf_only_adjusts_its_unstarted_sibling(self):
-        original = self.sample()
+        original = self.splittable_sample()
         self.commit(original)
         first = leaves(original['tree'])[0]
         self.client.patch(f"/api/v1/tasks/{first['task_id']}/status", json={'status': 'IN_PROGRESS'})
@@ -214,7 +222,7 @@ class PlannerAcceptanceTests(unittest.TestCase):
         self.assertEqual(kept['title'], first['title'])
         self.assertEqual(kept['status'], 'IN_PROGRESS')
         self.assertEqual(draft['context']['focusSessionId'], 'focus-actual-1')
-        self.assertEqual((draft['context']['level'], draft['context']['targetMinutes']), ('finer', 25))
+        self.assertEqual((draft['context']['level'], draft['context']['targetMinutes']), ('finer', 30))
         self.assertEqual(set(depths(draft['tree'])), {3})
         self.assertEqual(len(leaves(draft['tree'])), len(leaves(original['tree'])) + 1)
 
@@ -245,7 +253,7 @@ class PlannerAcceptanceTests(unittest.TestCase):
         self.assertEqual(path.read_bytes(), saved)
 
     def test_monitor_on_active_stage_stays_within_that_stage(self):
-        original = self.sample()
+        original = self.splittable_sample()
         stage = original['tree']['children'][0]
         stage['status'] = 'IN_PROGRESS'
         imported = self.client.post('/api/scheduler/plans/confirm', json={'tree': original['tree']})
@@ -397,7 +405,7 @@ class PlannerAcceptanceTests(unittest.TestCase):
         self.assertEqual(duplicate.status_code, 422)
 
     def test_granularity_choice_is_persisted_in_the_same_confirmation(self):
-        original = self.sample(); self.commit(original)
+        original = self.splittable_sample(); self.commit(original)
         draft = self.client.post('/api/scheduler/granularity/preview', json={'taskId': original['tree']['task_id'], 'level': 'finer'}).json()['data']
         self.assertNotIn('todayGrain', self.client.get('/api/scheduler/config').json()['data'])
         result = self.commit(draft, 'grain-label').json()['data']

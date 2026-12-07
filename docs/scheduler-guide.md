@@ -61,9 +61,9 @@ SYA-UI 点击“规划任务”直接打开相同界面，Electron 提供统一�
 
 ## 细粒度调节
 
-新建规划和调整待办步骤时，可选择细粒度（25 分钟）、中等粒度（45 分钟）、粗粒度（90 分钟）。括号中是每个清单步骤的目标时长。需要其他时长时，在三档下方的「自定义时长」输入 5–120 的整数分钟。选择预设会切回该档时长。预览并确认后保存，重新打开可看到原选择和分钟数。
+新建规划和调整待办步骤时，可选择细粒度（30 分钟）、中等粒度（45 分钟）、粗粒度（60 分钟）。括号中是每个清单步骤的目标时长。需要其他时长时，在三档下方的「自定义时长」输入 5–120 的整数分钟。选择预设会切回该档时长。预览并确认后保存，重新打开可看到原选择和分钟数。
 
-例如，一个预计 75 分钟的待办清单切换到细粒度（25 分钟），可以拆成三个 25 分钟的同级步骤。它们保留原任务来源和总预计时长。粗粒度可合并同一子任务下适合连续执行的相邻清单。已完成和正在进行的步骤保留。
+例如，一个预计 90 分钟的待办清单切换到细粒度（30 分钟），可以拆成三个 30 分钟的同级步骤。它们保留原任务来源和总预计时长。粗粒度可合并同一子任务下适合连续执行的相邻清单。已完成和正在进行的步骤保留。
 
 细化时目标分钟作为上限，剩余时间均匀分配，避免留下很短的尾段。合并只接受日期、截止要求和状态相容的邻项；一个已大于合并目标的原任务不会因为选择粗粒度而反向拆分。
 
@@ -108,8 +108,8 @@ SYA-UI 点击“规划任务”直接打开相同界面，Electron 提供统一�
 主应用的计划调用路径是 Scheduler 页面 → feature API → preload IPC → FunctionHost → Scheduler HTTP 服务。渲染层不掌握服务端口、文件路径或模型密钥。独立窗口的计划读写使用同源 HTTP 和 WebSocket；跨应用专注导航由宿主交接，不能让静态页面选择任意进程、文件或端口。
 
 - `plans.preview`、`plans.commit`、`plans.cancel`：生成、确认及取消草案；确认携带 `expectedRevision` 与幂等 `requestId`。
-- `granularity.preview`：预设传 `level: finer | standard | coarser`，不传 `targetMinutes`，对应固定 25/45/90；自定义传 `level: custom` 和必填的 `targetMinutes: 5..120`。保留 `projectId`、`taskId`、外部原因和真实会话关联。旧客户端的“预设 + 非默认分钟”合法请求规范化为 custom，预览和保存后的 `todayGrain.level` 都如实标记自定义。
-- Monitor 交接使用布尔字段 `shouldSplit`。传 `false` 会直接返回 `{"shouldSplit":false,"canCommit":false}`，跳过模型和草案。传 `true` 时，宿主须提供已核实的 `taskId` 和 `focusSessionId`，Scheduler 按 25 分钟目标预览细拆。若指向执行中的清单，调整范围仅为同一子任务内尚未开始的步骤。用户确认后才写入。手动调节省略该字段。
+- `granularity.preview`：预设传 `level: finer | standard | coarser`，不传 `targetMinutes`，对应固定 30/45/60；自定义传 `level: custom` 和必填的 `targetMinutes: 5..120`。保留 `projectId`、`taskId`、外部原因和真实会话关联。旧客户端的“预设 + 非默认分钟”合法请求规范化为 custom，预览和保存后的 `todayGrain.level` 都如实标记自定义。
+- Monitor 交接使用布尔字段 `shouldSplit`。传 `false` 会直接返回 `{"shouldSplit":false,"canCommit":false}`，跳过模型和草案。传 `true` 时，宿主须提供已核实的 `taskId` 和 `focusSessionId`，Scheduler 按 30 分钟目标预览细拆。若指向执行中的清单，调整范围仅为同一子任务内尚未开始的步骤。用户确认后才写入。手动调节省略该字段。
 - `routine.preview`：接收工作窗口、目标日期、时区和工作休息周期，返回变更摘要与预排时段。
 - `tasks.tree`、`tasks.list`、`timeline.get`：回读所属项目、节点、进度和统一日程；日历的工作事件与休息段分别展示。
 - `schedule.granularity_applied`、`schedule.routine_applied` 等事件用于记录已采纳的调整；取消和单个检查点不能算作一次完整规划对话。

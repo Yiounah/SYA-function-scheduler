@@ -969,11 +969,11 @@
                     "type": "integer",
                     "minimum": 5,
                     "maximum": 120,
-                    "description": "Required for custom: integer 5–120. Presets are fixed at 25/45/90; a legacy preset request with a different explicit duration is treated as custom. The returned context.level identifies the normalized choice."
+                    "description": "Required for custom: integer 5–120. Presets are fixed at 30/45/60; a legacy preset request with a different explicit duration is treated as custom. The returned context.level identifies the normalized choice."
                   },
                   "shouldSplit": {
                     "type": "boolean",
-                    "description": "Omit for manual adjustments. False skips without a draft. True previews a 25-minute finer split for the supplied Focus task and session."
+                    "description": "Omit for manual adjustments. False skips without a draft. True previews a 30-minute finer split for the supplied Focus task and session."
                   }
                 },
                 "if": {
@@ -1039,7 +1039,7 @@
             }
           }
         },
-        "description": "Choose one duration setting: finer (25), standard (45), coarser (90), or custom with targetMinutes (5–120). Custom reuses duration-based splitting and compatible adjacent-sibling merging; executed work and total estimates are preserved. For compatibility, legacy preset calls with a different explicit targetMinutes are normalized and persisted as custom."
+        "description": "Choose one duration setting: finer (30), standard (45), coarser (60), or custom with targetMinutes (5–120). Custom reuses duration-based splitting and compatible adjacent-sibling merging; executed work and total estimates are preserved. For compatibility, legacy preset calls with a different explicit targetMinutes are normalized and persisted as custom."
       }
     },
     "/api/scheduler/routine/preview": {

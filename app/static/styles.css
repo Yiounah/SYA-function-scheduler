@@ -203,14 +203,14 @@ button:disabled { opacity: 0.6; cursor: not-allowed; }
 }
 .day-item button span { color: var(--muted); font-size: 12px; }
 .day-item.done strong { color: var(--muted); text-decoration: line-through; }
-.grain-presets { display: grid; grid-template-columns: repeat(3,1fr); gap: 8px; }
-.grain-choice { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); text-align: center; padding: 11px; color: var(--ink); }
+.grain-presets { display: flex; flex-wrap: wrap; gap: 8px; }
+.grain-choice { flex: 1 0 auto; white-space: nowrap; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); text-align: center; padding: 11px 6px; color: var(--ink); }
 .grain-choice.selected { border-color: var(--primary); background: var(--primary-soft); color: var(--primary-strong); font-weight: 600; }
 
 /* Native radio inputs keep the three presets mutually exclusive. */
-#grain-choices { margin: 0; padding: 0; border: 0; }
+#grain-choices { min-width: 0; margin: 0; padding: 0; border: 0; }
 #grain-choices legend { margin-bottom: 10px; color: var(--muted); font-size: 13px; }
-#grain-choices .grain-choice { display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; }
+#grain-choices .grain-choice { display: flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; }
 #grain-choices input[type="radio"] { width: auto; margin: 0; accent-color: var(--primary); }
 
 #grain-custom { margin-top: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }

@@ -9,7 +9,7 @@ from uuid import uuid4
 from app.models.task_tree import TaskNode, TaskStatus
 from app.services.timeline import minutes
 
-TARGETS = {'finer': 25, 'standard': 45, 'coarser': 90}
+TARGETS = {'finer': 30, 'standard': 45, 'coarser': 60}
 
 
 def adjustable(node: TaskNode) -> bool:

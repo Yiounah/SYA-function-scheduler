@@ -135,9 +135,9 @@ const COPY = {
     "grainWideDetail": "合并适合连续处理的未开始清单。",
     "grainUseToday": "预览调整",
     "grainSuggestTitle": "建议使用{grain}",
-    "grainSuggestOverdue": "今天有 {count} 项过了计划时间还未完成。可以预览约 25 分钟一段的安排，再检查每段的具体行动。",
-    "grainSuggestOverrun": "有任务的记录时长超过了预计。可以预览约 25 分钟一段的安排，再检查每段的具体行动。",
-    "grainSuggestFlow": "今天已完成 {count} 项，且没有逾期任务。可以预览合并相邻清单，安排约 90 分钟的连续工作。",
+    "grainSuggestOverdue": "今天有 {count} 项过了计划时间还未完成。可以预览约 {minutes} 分钟一段的安排，再检查每段的具体行动。",
+    "grainSuggestOverrun": "有任务的记录时长超过了预计。可以预览约 {minutes} 分钟一段的安排，再检查每段的具体行动。",
+    "grainSuggestFlow": "今天已完成 {count} 项，且没有逾期任务。可以预览合并相邻清单，安排约 {minutes} 分钟的连续工作。",
     "grainSuggestApply": "预览调整",
     "grainSuggestKeep": "保持今天的粒度",
     "weekdays": [
@@ -396,9 +396,9 @@ const COPY = {
     "grainWideDetail": "Combine suitable unstarted steps into a continuous block.",
     "grainUseToday": "Preview adjustment",
     "grainSuggestTitle": "Try {grain}",
-    "grainSuggestOverdue": "{count} items today are still open after their planned time. Split today into about 25-minute steps you can start right away.",
-    "grainSuggestOverrun": "A task’s recorded time exceeds its estimate. Preview roughly 25-minute segments and review each next action.",
-    "grainSuggestFlow": "You finished {count} items today with nothing overdue. Preview combining adjacent items into roughly 90-minute work periods.",
+    "grainSuggestOverdue": "{count} items today are still open after their planned time. Split today into about {minutes}-minute steps you can start right away.",
+    "grainSuggestOverrun": "A task’s recorded time exceeds its estimate. Preview roughly {minutes}-minute segments and review each next action.",
+    "grainSuggestFlow": "You finished {count} items today with nothing overdue. Preview combining adjacent items into roughly {minutes}-minute work periods.",
     "grainSuggestApply": "Preview adjustment",
     "grainSuggestKeep": "Keep today's grain",
     "weekdays": [
@@ -2475,7 +2475,7 @@ function paintDayGrainSuggestion(suggestion) {
     : suggestion.reason === "overrun"
       ? "grainSuggestOverrun"
       : "grainSuggestOverdue";
-  document.getElementById("grain-suggest-copy").textContent = t(key, { count: suggestion.count });
+  document.getElementById("grain-suggest-copy").textContent = t(key, { count: suggestion.count, minutes: GRAIN_PRESETS[suggestion.direction].value });
   document.getElementById("grain-suggest-note").textContent = t("dayGrainNote");
   document.getElementById("grain-suggest-keep").textContent = t("grainSuggestKeep");
   document.getElementById("grain-suggest-apply").textContent = t("grainSuggestApply");

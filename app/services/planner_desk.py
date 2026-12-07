@@ -480,7 +480,8 @@ async def preview_plan(container: AppContainer, desk: PlannerDesk, body: dict[st
         sample = bool(body.get("allowSample"))
         mode = "sample" if sample else "model"
         try:
-            constraints = {"granularity": body.get("granularity"), "availability": routine_snapshot(config),
+            target = planning_minutes(body.get("granularity"), config)
+            constraints = {"granularity": body.get("granularity"), "targetMinutes": target, "availability": routine_snapshot(config),
                            "timezone": config.get("timezone", "Asia/Shanghai"), "deadline_days": body.get("deadline_days") if body.get("deadline_days") is not None else (owner.voyage.deadline_days if owner else None)}
             memory = memory_context(projects, owner, scope.title if scope else goal, desk.events, desk.notes)
             constraints.update(workingMemory={key: value for key, value in memory.items() if key != "skills"},
@@ -539,7 +540,6 @@ async def preview_plan(container: AppContainer, desk: PlannerDesk, body: dict[st
             candidates, identifiers, rejected, error = unpack(reply)
             if not candidates:
                 return error
-            target = planning_minutes(body.get("granularity"), config)
             days = body.get("deadline_days") or (owner.voyage.deadline_days if owner else None)
             capacity = days * sum(end-start for start, end in work_intervals(config)) if days else None
             chosen, evaluation = rank_plans(candidates, memory, target, capacity, scope_task_id=scope_id, intervals=work_intervals(config), candidate_ids=identifiers)
@@ -605,8 +605,8 @@ async def preview_plan(container: AppContainer, desk: PlannerDesk, body: dict[st
 
 
 def planning_minutes(grain, config):
-    return {"fine": 25, "finer": 25, "standard": 45, "steady": 45, "wide": 90, "coarser": 90}.get(
-        grain, (config.get("todayGrain") or {}).get("targetMinutes") or config.get("focusMinutes", 45))
+    level = {"fine": "finer", "steady": "standard", "wide": "coarser"}.get(grain, grain)
+    return TARGETS.get(level, (config.get("todayGrain") or {}).get("targetMinutes") or config.get("focusMinutes", 45))
 
 
 def checked_candidate(root, owner):

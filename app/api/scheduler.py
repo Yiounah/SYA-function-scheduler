@@ -471,7 +471,7 @@ class GranularityPreviewRequest(BaseModel):
 
     projectId: str | None = None
     taskId: str = Field(default_factory=str, min_length=1, description="Required when requesting a draft.")
-    level: str = Field(default="finer", description="Fixed finer/standard/coarser presets (25/45/90), or custom with targetMinutes.")
+    level: str = Field(default="finer", description="Fixed finer/standard/coarser presets (30/45/60), or custom with targetMinutes.")
     reason: str | None = None
     focusSessionId: str | None = None
     shouldSplit: bool = Field(default_factory=bool, strict=True, description="Monitor decision. Omit for manual adjustment.")
