@@ -9,12 +9,12 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
+from tests.test_planner_acceptance import application
 from app.models.task_tree import TaskStatus
 from app.services.calendar import build_slots, slot_minutes
 from app.services.granularity import adjust
 from app.services.plan_evaluator import dependency_graph, evaluation_matrix, simulated_orders
 from tests.test_adjustments import project, tree, work
-from tests.test_planner_acceptance import application
 
 
 class SchedulerPipelineTests(unittest.TestCase):
@@ -32,6 +32,42 @@ class SchedulerPipelineTests(unittest.TestCase):
 
     def commit(self, draft):
         return self.post(f"plans/{draft['draftId']}/commit", {"expectedRevision": draft["baseRevision"], "requestId": draft["draftId"]})
+
+    def test_new_model_plan_expands_group_dependencies_before_ranking(self):
+        root = tree((15, 20))
+        later = tree((10, 15), "later").children[0]
+        later.depends_on = ["p-stage"]
+        later.children[0].depends_on = ["p-task"]
+        later.find_node("later-1").depends_on = ["p-0", "later-0"]
+        root.children.append(later)
+        raw = root.model_dump(mode="json")
+        with patch.object(self.gateway, "generate_task_tree", return_value=raw) as generate:
+            draft = self.post("plans/preview", {"goal": "Prepare a report"})
+        schema = generate.await_args.kwargs["response_schema"]["properties"]["candidates"]["items"]
+        for _ in range(3):
+            self.assertEqual(schema["properties"]["depends_on"]["maxItems"], 0)
+            schema = schema["properties"]["children"]["items"]
+        self.assertEqual(schema["properties"]["depends_on"]["items"]["type"], "string")
+        stage = draft["tree"]["children"][1]
+        task = stage["children"][0]
+        self.assertEqual(stage["depends_on"], [])
+        self.assertEqual(task["depends_on"], [])
+        self.assertEqual(task["children"][0]["depends_on"], ["p-0", "p-1"])
+        self.assertEqual(task["children"][1]["depends_on"], ["p-0", "p-1", "later-0"])
+        self.assertFalse(Path(self.state, "planner.json").exists())
+        manual = self.client.post("/api/scheduler/plans/preview", json={"tree": raw})
+        self.assertEqual(manual.json()["error"]["code"], "INVALID_DEPENDENCY")
+
+    def test_generated_group_dependencies_cannot_hide_unknown_ids_or_cycles(self):
+        root = tree((15, 20))
+        for prerequisite in ("missing", "p-stage", "p-1"):
+            with self.subTest(prerequisite=prerequisite):
+                root.children[0].depends_on = [prerequisite]
+                with patch.object(self.gateway, "generate_task_tree", return_value=root.model_dump()):
+                    response = self.client.post("/api/scheduler/plans/preview", json={"goal": "Prepare a report"})
+                self.assertEqual(response.status_code, 422)
+                self.assertEqual(response.json()["error"]["code"], "INVALID_DEPENDENCY")
+        self.assertFalse(self.app.state.container.planner_desk.drafts)
 
     def test_reject_invalid_branch_then_repair_and_confirm_highest(self):
         weak = tree((90, 10))

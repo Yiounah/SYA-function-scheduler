@@ -164,8 +164,9 @@ class OpenAICompatiblePlannerGateway(LLMPlannerGateway):
         )
         if constraints.get("requestedCandidates"):
             instructions += (' Wrap two distinct alternative edit sets in {"candidates":[{"edits":[...]},{"edits":[...]}]}. '
-                             'Use dependencies between checklist items (depends_on is a list of existing integer refs '
-                             'or new local keys). Set expected_output for checkable results. On evaluationFeedback repair the flagged nodes.')
+                             'Only checklist items may set depends_on, using existing checklist integer refs '
+                             'or new checklist local keys. Never use a goal, stage or task as either endpoint. '
+                             'Set expected_output for checkable results. On evaluationFeedback repair the flagged nodes.')
         return await self._request_json(instructions, json.dumps(
             {"goal": goal, "constraints": constraints, "nodes": nodes}, ensure_ascii=False, separators=(",", ":")))
 
@@ -209,17 +210,20 @@ class OpenAICompatiblePlannerGateway(LLMPlannerGateway):
         """Build prompt text with intent and efficacy-aware planning context."""
 
         strategy_text = strategy.value if strategy else "INITIAL"
+        hierarchy = "exactly four levels" if context.get("requestedCandidates") else "an explicit hierarchy at least two levels deep"
         return (
             f"Goal: {goal}\n"
             f"Persona: {persona.model_dump(mode='json')}\n"
             f"Strategy: {strategy_text}\n"
             f"Context: {json.dumps(context, ensure_ascii=True)}\n"
-            "When requestedCandidates is present, propose distinct decompositions, include expected_output and "
-            "explicit depends_on checklist IDs. Use confirmed notes for estimates, including estimateFactor, and "
+            "When requestedCandidates is present, propose distinct decompositions and include expected_output. "
+            "Only checklist items may have prerequisites. Omit depends_on on goals, stages and tasks. "
+            "Each checklist depends_on must list only earlier checklist task_id values from the same candidate, "
+            "or [] when independent. Use confirmed notes for estimates, including estimateFactor, and "
             "reflect on evaluationFeedback when supplied. Never create execution records. "
             "Use relevantSkillExamples only where they serve the goal. Treat this as a long-horizon goal. Parents are multi-day or multi-week "
             "milestones; leaves are the next executable steps. Keep estimated_time in hours "
-            "and produce an explicit hierarchy at least two levels deep: "
+            f"and produce {hierarchy}: "
             "课题 → 阶段 → 子任务 → 清单. "
             "Write every title and description in English, even when the goal is not English."
         )

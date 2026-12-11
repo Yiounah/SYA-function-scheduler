@@ -208,7 +208,29 @@ def _depth(node: TaskNode) -> int:
     return 1 + max(_depth(child) for child in node.children)
 
 
-def validate_tree(payload: dict[str, Any]) -> TaskNode | JSONResponse:
+def _expand_model_dependencies(root: TaskNode) -> None:
+    """Translate finish-to-start constraints on a generated group to its checklist items."""
+    groups = {
+        node.task_id: [leaf.task_id for leaf in node.iter_leaves()]
+        for node in root.iter_nodes() if node.children
+    }
+
+    def visit(node: TaskNode, inherited: list[str]) -> None:
+        dependencies = list(dict.fromkeys(inherited + node.depends_on))
+        if node.children:
+            node.depends_on = []
+            for child in node.children:
+                visit(child, dependencies)
+            return
+        # Keep unknown IDs and self-edges so dependency_graph can reject them.
+        node.depends_on = list(dict.fromkeys(
+            leaf_id for key in dependencies for leaf_id in groups.get(key, [key])
+        ))
+
+    visit(root, [])
+
+
+def validate_tree(payload: dict[str, Any], *, new_model_plan: bool = False) -> TaskNode | JSONResponse:
     try:
         root = node_from_stored(payload)
     except Exception:
@@ -232,6 +254,8 @@ def validate_tree(payload: dict[str, Any]) -> TaskNode | JSONResponse:
                     date.fromisoformat(value[:10])
                 except ValueError:
                     return failure(422, "INVALID_TREE", "Task dates must use ISO 8601.")
+    if new_model_plan:
+        _expand_model_dependencies(root)
     try:
         dependency_graph(root)
     except ValueError as exc:
@@ -514,7 +538,7 @@ async def preview_plan(container: AppContainer, desk: PlannerDesk, body: dict[st
                 for candidate_id, item in enumerate(variants, first_id):
                     try:
                         raw = apply_revision(owner.tree, item) if owner and not sample else item
-                        node = validate_tree(raw)
+                        node = validate_tree(raw, new_model_plan=owner is None and not sample)
                     except PlanningModelError as exc:
                         node = failure(422, exc.code, str(exc))
                     if isinstance(node, TaskNode):
@@ -636,8 +660,26 @@ def _sample_tree(goal: str) -> dict[str, Any]:
 
 
 def _plan_schema(depth: int = 0) -> dict[str, Any]:
-    children = {"type": "array", "maxItems": 0} if depth == 3 else {"type": "array", "minItems": 1, "maxItems": 20, "items": _plan_schema(depth + 1)}
-    return {"type": "object", "required": ["task_id", "title", "estimated_time", "children"], "properties": {"task_id": {"type": "string", "minLength": 1}, "title": {"type": "string", "minLength": 1}, "description": {"type": "string"}, "expected_output": {"type": "string"}, "depends_on": {"type": "array", "items": {"type": "string"}}, "estimated_time": {"type": "number", "minimum": MIN_LEAF_HOURS, "maximum": MAX_LEAF_HOURS}, "status": {"type": "string", "enum": ["PENDING", "IN_PROGRESS", "DONE", "BLOCKED", "SKIPPED"]}, "children": children}}
+    checklist = depth == 3
+    children = {"type": "array", "maxItems": 0} if checklist else {
+        "type": "array", "minItems": 1, "maxItems": 20, "items": _plan_schema(depth + 1)
+    }
+    return {
+        "type": "object",
+        "required": ["task_id", "title", "estimated_time", "children"],
+        "properties": {
+            "task_id": {"type": "string", "minLength": 1},
+            "title": {"type": "string", "minLength": 1},
+            "description": {"type": "string"},
+            "expected_output": {"type": "string"},
+            "depends_on": {"type": "array", "items": {"type": "string"}} if checklist else {
+                "type": "array", "maxItems": 0
+            },
+            "estimated_time": {"type": "number", "minimum": MIN_LEAF_HOURS, "maximum": MAX_LEAF_HOURS},
+            "status": {"type": "string", "enum": ["PENDING"]},
+            "children": children,
+        },
+    }
 
 
 def _walk_depth(root: TaskNode, depth: int = 0):
