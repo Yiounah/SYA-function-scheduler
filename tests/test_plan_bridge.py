@@ -17,13 +17,13 @@ get_settings.cache_clear()
 from app.main import app
 
 
-def tree(leaf: str = "leaf") -> dict:
+def tree(leaf: str = "leaf", hours: float = 0.5) -> dict:
     def node(task_id: str, children: list[dict] | None = None) -> dict:
         return {
             "task_id": task_id,
             "title": task_id,
             "description": "",
-            "estimated_time": 0.5,
+            "estimated_time": hours,
             "children": children or [],
         }
 
@@ -72,7 +72,7 @@ class PlanBridgeTests(unittest.TestCase):
         self.assertEqual(config["dailyGranularity"], "fine")
 
     def test_granularity_preview_waits_for_commit(self) -> None:
-        self.client.post("/api/scheduler/plans/confirm", json={"tree": tree()})
+        self.client.post("/api/scheduler/plans/confirm", json={"tree": tree(hours=0.75)})
         before = self.client.get("/api/scheduler/tasks").json()["data"]
         preview = self.client.post(
             "/api/scheduler/granularity/preview",

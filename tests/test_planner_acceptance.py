@@ -57,6 +57,14 @@ class PlannerAcceptanceTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         return response.json()['data']
 
+    def splittable_sample(self):
+        tree = self.sample()['tree']
+        for step in leaves(tree):
+            step['estimated_time'] = 0.75
+        response = self.client.post('/api/scheduler/plans/preview', json={'goal': tree['title'], 'tree': tree})
+        self.assertEqual(response.status_code, 200, response.text)
+        return response.json()['data']
+
     def commit(self, draft, request='confirm-1'):
         return self.client.post(f"/api/scheduler/plans/{draft['draftId']}/commit", json={'expectedRevision': draft['baseRevision'], 'requestId': request})
 
@@ -69,6 +77,99 @@ class PlannerAcceptanceTests(unittest.TestCase):
         self.assertFalse((Path(self.temp.name) / 'planner.json').exists())
         self.assertEqual(self.commit(draft).status_code, 200)
         self.assertEqual(self.client.get('/api/v1/projects').json()['projects'][0]['generationMode'], 'sample')
+
+    def test_new_model_plan_selects_relevant_research_skill_examples(self):
+        sample_tree = self.sample()['tree']
+        gateway = self.app.state.container.llm_gateway
+        with patch.object(gateway, 'generate_task_tree', new=AsyncMock(return_value=sample_tree)) as generate:
+            for goal, expected in [('收集文献并精读一篇论文', ['paper-reading', 'paper-collection']),
+                                   ('Book a room for a seminar', [])]:
+                result = self.client.post('/api/scheduler/plans/preview', json={'goal': goal})
+                self.assertEqual(result.status_code, 200, result.text)
+                skills = generate.await_args.kwargs['context'].get('relevantSkillExamples', [])
+                self.assertEqual([(s['id'], s['version']) for s in skills], [(key, 1) for key in expected])
+        self.assertEqual(self.client.get('/api/v1/projects').json()['projects'], [])
+
+    def test_editing_public_draft_preserves_execution_and_round_trips_source_ids(self):
+        draft = self.sample()
+        self.commit(draft)
+        first, second = leaves(draft['tree'])[:2]
+        self.client.patch(f"/api/v1/tasks/{first['task_id']}/status", json={'status': 'DONE'})
+        tree = self.client.get('/api/v1/projects').json()['projects'][0]['tree']
+        body = {'goal': 'Revise', 'tree': tree, 'projectId': draft['projectId']}
+        preview = self.client.post('/api/scheduler/plans/preview', json=body).json()['data']
+        base = Path(self.temp.name, 'planner.json').read_bytes()
+        edited = preview['tree']
+        kept, updated = leaves(edited)[:2]
+        self.assertEqual(kept['source_task_ids'], [])
+        self.assertEqual(kept['sourceTaskIds'], [first['task_id']])
+        updated.update(title='Read the revised brief', estimated_time=0.75)
+        response = self.client.post('/api/scheduler/plans/preview', json={
+            **body, 'tree': edited, 'expectedRevision': preview['baseRevision']})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(Path(self.temp.name, 'planner.json').read_bytes(), base)
+        self.assertEqual(self.commit(response.json()['data'], 'edited-plan').status_code, 200)
+        saved = self.client.get('/api/v1/projects').json()['projects'][0]['tree']
+        self.assertEqual(leaves(saved)[0], leaves(tree)[0])
+        self.assertEqual(leaves(saved)[1]['task_id'], second['task_id'])
+        self.assertEqual(leaves(saved)[1]['estimated_time'], 0.75)
+
+    def test_model_revision_merges_only_requested_changes_and_requires_confirmation(self):
+        original = self.sample()
+        self.commit(original)
+        first = leaves(original['tree'])[0]
+        self.client.patch(f"/api/v1/tasks/{first['task_id']}/status", json={'status': 'DONE'})
+        before = self.client.get('/api/v1/projects').json()['projects'][0]['tree']
+        saved = Path(self.temp.name, 'planner.json').read_bytes()
+        task = before['children'][0]['children'][0]
+        def reply(goal, nodes, constraints):
+            protected, editable = nodes[3:5]
+            self.assertTrue(protected['locked'])
+            self.assertEqual(protected['title'], first['title'])
+            self.assertNotIn('task_id', editable)
+            self.assertEqual(constraints['deadline_days'], 10)
+            return {'edits': [
+                {'ref': 2, 'children': [3, 4, {'title': 'Verify new requirement', 'estimated_time': 0.25}]},
+                {'ref': 4, 'title': 'Write acceptance criteria'},
+            ]}
+        body = {'goal': 'Review the new requirement', 'projectId': original['projectId'], 'deadline_days': 10}
+        with patch.object(self.app.state.container.llm_gateway, 'revise_plan', side_effect=reply):
+            response = self.client.post('/api/scheduler/plans/preview', json=body)
+        self.assertEqual(response.status_code, 200, response.text)
+        draft = response.json()['data']
+        self.assertEqual(draft['generationMode'], 'model')
+        self.assertEqual(Path(self.temp.name, 'planner.json').read_bytes(), saved)
+        self.assertEqual(self.commit(draft, 'commit-revision').status_code, 200)
+        after = self.client.get('/api/v1/projects').json()['projects'][0]['tree']
+        updated = after['children'][0]['children'][0]['children']
+        self.assertEqual(updated[0], task['children'][0])
+        self.assertEqual(updated[1]['task_id'], task['children'][1]['task_id'])
+        self.assertEqual(updated[1]['title'], 'Write acceptance criteria')
+        self.assertEqual(updated[2]['status'], 'PENDING')
+        self.assertEqual(after['children'][1:], before['children'][1:])
+
+    def test_revision_rejects_invalid_refs_and_protected_changes_without_creating_draft(self):
+        original = self.sample()
+        self.commit(original)
+        leaf = leaves(original['tree'])[0]
+        self.client.patch(f"/api/v1/tasks/{leaf['task_id']}/status", json={'status': 'DONE'})
+        path = Path(self.temp.name, 'planner.json')
+        saved = path.read_bytes()
+        desk = self.app.state.container.planner_desk
+        drafts = set(desk.drafts)
+        for edits, code in [
+            ([{'ref': 2, 'children': [4]}], 'PROTECTED_TASK'),
+            ([{'ref': 3, 'title': 'Changed'}], 'PROTECTED_TASK'),
+            ([{'ref': 2, 'children': [4, 4]}], 'MODEL_RESPONSE_INVALID'),
+            ([{'ref': 1234, 'title': 'Unknown'}], 'MODEL_RESPONSE_INVALID'),
+            ([{'ref': 4, 'status': 'DONE'}], 'MODEL_RESPONSE_INVALID'),
+            ([{'ref': 2, 'children': [3]}, {'ref': 4, 'title': 'Dropped'}], 'MODEL_RESPONSE_INVALID'),
+        ]:
+            with self.subTest(edits=edits), patch.object(self.app.state.container.llm_gateway, 'revise_plan', return_value={'edits': edits}):
+                r = self.client.post('/api/scheduler/plans/preview', json={'goal': 'Revise', 'projectId': original['projectId']})
+                self.assertEqual(r.json()['error']['code'], code, r.text)
+                self.assertEqual(set(desk.drafts), drafts)
+                self.assertEqual(path.read_bytes(), saved)
 
     def test_cancel_is_inert_and_cannot_be_committed(self):
         draft = self.sample()
@@ -90,7 +191,7 @@ class PlannerAcceptanceTests(unittest.TestCase):
         self.assertEqual(len(self.client.get('/api/v1/projects').json()['projects']), 1)
 
     def test_status_changes_invalidate_old_draft_and_preserve_done_work(self):
-        original = self.sample()
+        original = self.splittable_sample()
         self.commit(original)
         leaf = leaves(original['tree'])[0]
         grain = self.client.post('/api/scheduler/granularity/preview', json={'taskId': original['tree']['task_id'], 'level': 'finer'}).json()['data']
@@ -107,7 +208,7 @@ class PlannerAcceptanceTests(unittest.TestCase):
         self.assertEqual(sum(e['event'] == 'schedule.task_completed' for e in telemetry), 1)
 
     def test_monitor_on_running_leaf_only_adjusts_its_unstarted_sibling(self):
-        original = self.sample()
+        original = self.splittable_sample()
         self.commit(original)
         first = leaves(original['tree'])[0]
         self.client.patch(f"/api/v1/tasks/{first['task_id']}/status", json={'status': 'IN_PROGRESS'})
@@ -121,7 +222,7 @@ class PlannerAcceptanceTests(unittest.TestCase):
         self.assertEqual(kept['title'], first['title'])
         self.assertEqual(kept['status'], 'IN_PROGRESS')
         self.assertEqual(draft['context']['focusSessionId'], 'focus-actual-1')
-        self.assertEqual((draft['context']['level'], draft['context']['targetMinutes']), ('finer', 25))
+        self.assertEqual((draft['context']['level'], draft['context']['targetMinutes']), ('finer', 30))
         self.assertEqual(set(depths(draft['tree'])), {3})
         self.assertEqual(len(leaves(draft['tree'])), len(leaves(original['tree'])) + 1)
 
@@ -152,7 +253,7 @@ class PlannerAcceptanceTests(unittest.TestCase):
         self.assertEqual(path.read_bytes(), saved)
 
     def test_monitor_on_active_stage_stays_within_that_stage(self):
-        original = self.sample()
+        original = self.splittable_sample()
         stage = original['tree']['children'][0]
         stage['status'] = 'IN_PROGRESS'
         imported = self.client.post('/api/scheduler/plans/confirm', json={'tree': original['tree']})
@@ -304,7 +405,7 @@ class PlannerAcceptanceTests(unittest.TestCase):
         self.assertEqual(duplicate.status_code, 422)
 
     def test_granularity_choice_is_persisted_in_the_same_confirmation(self):
-        original = self.sample(); self.commit(original)
+        original = self.splittable_sample(); self.commit(original)
         draft = self.client.post('/api/scheduler/granularity/preview', json={'taskId': original['tree']['task_id'], 'level': 'finer'}).json()['data']
         self.assertNotIn('todayGrain', self.client.get('/api/scheduler/config').json()['data'])
         result = self.commit(draft, 'grain-label').json()['data']

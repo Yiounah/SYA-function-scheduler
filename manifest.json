@@ -25,7 +25,10 @@
     "custom-task-granularity",
     "rolling-wave-planning",
     "adaptive-replanning",
-    "voyage-runtime"
+    "voyage-runtime",
+    "candidate-evaluation",
+    "planning-preferences",
+    "checklist-dependencies"
   ],
   "events": [
     "task.created",

@@ -38,8 +38,8 @@ class Settings(BaseSettings):
     scheduler_private_model: bool = False
     scheduler_model_base_url: str = Field(default="", repr=False, exclude=True)
     scheduler_model_key: str = Field(default="", repr=False, exclude=True)
-    scheduler_model_name: str = "gpt-6.1-sol"
-    llm_timeout_seconds: int = Field(default=90, ge=5)
+    scheduler_model_name: str = "gpt-6.2-sol"
+    llm_timeout_seconds: int = Field(default=180, ge=5)
 
     @model_validator(mode="after")
     def validate_threshold_order(self) -> "Settings":

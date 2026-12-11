@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from abc import ABC, abstractmethod
@@ -26,7 +27,7 @@ class PlanningModelError(RuntimeError):
         "MODEL_RATE_LIMITED": "The planning model is rate limited. Retry later or check the account quota.",
         "MODEL_TIMEOUT": "The planning model timed out. Retry the preview.",
         "MODEL_RESPONSE_INVALID": "The planning model returned an incomplete or invalid plan. Retry the preview.",
-        "MODEL_UNAVAILABLE": "The planning model is unavailable. Retry or explicitly choose the sample plan.",
+        "MODEL_UNAVAILABLE": "The planning model is unavailable. Please try again.",
     }
 
     def __init__(self, code: str) -> None:
@@ -110,7 +111,8 @@ class OpenAICompatiblePlannerGateway(LLMPlannerGateway):
         for name in ("httpx", "httpcore"):
             logging.getLogger(name).setLevel(logging.WARNING)
         try:
-            async with httpx.AsyncClient(timeout=self._timeout_seconds, trust_env=False) as client:
+            timeout = httpx.Timeout(self._timeout_seconds, connect=min(10, self._timeout_seconds))
+            async with asyncio.timeout(self._timeout_seconds), httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
                 response = await client.post(
                     f"{self._base_url}/responses",
                     headers={"Authorization": f"Bearer {self._api_key}"},
@@ -132,9 +134,11 @@ class OpenAICompatiblePlannerGateway(LLMPlannerGateway):
                 status = exc.response.status_code
                 if status in (401, 403):
                     code = "MODEL_AUTH_FAILED"
+                elif status in (408, 504):
+                    code = "MODEL_TIMEOUT"
                 elif status == 429:
                     code = "MODEL_RATE_LIMITED"
-            elif isinstance(exc, httpx.TimeoutException):
+            elif isinstance(exc, (httpx.TimeoutException, TimeoutError)):
                 code = "MODEL_TIMEOUT"
             elif isinstance(exc, (ValueError, KeyError, IndexError, TypeError, AttributeError)):
                 code = "MODEL_RESPONSE_INVALID"
@@ -142,22 +146,59 @@ class OpenAICompatiblePlannerGateway(LLMPlannerGateway):
             logger.warning("Planning model request failed: code=%s http_status=%s", code, status)
             raise PlanningModelError(code) from None
 
+    async def revise_plan(self, goal: str, nodes: list[dict], constraints: dict) -> dict:
+        instructions = (
+            'Revise a goal -> stage -> task -> checklist plan. Return JSON {"edits":[...]} '
+            'containing only necessary changes. Each edit identifies an existing node by its integer ref. '
+            'Optional fields are title, description, estimated_time (hours), and children. '
+            'Omitted fields and all untouched nodes stay as they are. To change a leaf, edit its ref directly. '
+            'To add, remove or reorder children, provide the full ordered list of direct children for that '
+            'parent only: use their original integer refs for kept children, and objects with title, '
+            'estimated_time and optional children for new work. Every branch must have exactly four levels. '
+            'For a new checklist item, edit its parent of kind task. A checklist item has no children. '
+            'Example: if task 2 has checklist item 3, append a sibling using '
+            '{"edits":[{"ref":2,"children":[3,{"title":"Proofread the draft","estimated_time":0.25}]}]}. '
+            'Use the actual refs from the input. Keep locked branches intact. '
+            'Match the requested goal, deadline and work rhythm with concrete actionable steps. '
+            'Use relevantSkillExamples as optional suggestions only. Use the language of the existing plan. Return an empty edits list if no tree change is needed.'
+        )
+        if constraints.get("requestedCandidates"):
+            instructions += (' Wrap two distinct alternative edit sets in {"candidates":[{"edits":[...]},{"edits":[...]}]}. '
+                             'Only checklist items may set depends_on, using existing checklist integer refs '
+                             'or new checklist local keys. Never use a goal, stage or task as either endpoint. '
+                             'Set expected_output for checkable results. On evaluationFeedback repair the flagged nodes.')
+        return await self._request_json(instructions, json.dumps(
+            {"goal": goal, "constraints": constraints, "nodes": nodes}, ensure_ascii=False, separators=(",", ":")))
+
     async def replan_steps(self, goal: str, steps: list[dict], context: dict) -> dict[str, str]:
         """Give bounded pending work units concrete actions without delegating tree edits."""
         instructions = (
             "You revise the pending steps of a project. For each work unit write a concise "
             "action with a concrete deliverable that fits its fixed minutes. Split broad work "
             "into successive distinct actions or combine related work as indicated. Preserve "
-            "the original intent, language and requirements. Return a JSON object mapping "
+            "the original intent, language and requirements. Use taskContext progress to continue from recorded work. "
+            "Skills are optional examples. On repair, use the item-specific review and already accepted titles. "
+            "Return a JSON object mapping "
             "each supplied id to its new title. Return exactly those ids."
         )
+        alternatives = context.get("requestedCandidates") and "review" not in context
+        if alternatives:
+            instructions += (' Provide two different scoped decompositions using the same given work unit ids and minutes. '
+                             'Return {"candidates":[{id:title,...},{id:title,...}]}. Each sequence must preserve prerequisites.')
         result = await self._request_json(instructions, json.dumps(
             {"goal": goal, "work_units": steps, "adjustment": context}, ensure_ascii=False))
-        if set(result) != {step["id"] for step in steps} or any(
-            not isinstance(title, str) or not title.strip() or len(title) > 500 for title in result.values()
-        ):
-            raise PlanningModelError("MODEL_RESPONSE_INVALID")
-        return {key: title.strip() for key, title in result.items()}
+        def checked(mapping):
+            if not isinstance(mapping, dict) or set(mapping) != {s["id"] for s in steps} or any(
+                not isinstance(title, str) or not title.strip() or len(title) > 500 for title in mapping.values()
+            ):
+                raise PlanningModelError("MODEL_RESPONSE_INVALID")
+            return {key: title.strip() for key, title in mapping.items()}
+        if alternatives and "candidates" in result:
+            options = result["candidates"]
+            if not isinstance(options, list) or not 1 <= len(options) <= 3:
+                raise PlanningModelError("MODEL_RESPONSE_INVALID")
+            return {"candidates": [checked(option) for option in options]}
+        return checked(result)
 
     def _compose_prompt(
         self,
@@ -169,17 +210,37 @@ class OpenAICompatiblePlannerGateway(LLMPlannerGateway):
         """Build prompt text with intent and efficacy-aware planning context."""
 
         strategy_text = strategy.value if strategy else "INITIAL"
+        hierarchy = "exactly four levels" if context.get("requestedCandidates") else "an explicit hierarchy at least two levels deep"
         return (
             f"Goal: {goal}\n"
             f"Persona: {persona.model_dump(mode='json')}\n"
             f"Strategy: {strategy_text}\n"
             f"Context: {json.dumps(context, ensure_ascii=True)}\n"
-            "Treat this as a long-horizon goal. Parents are multi-day or multi-week "
+            "When requestedCandidates is present, propose distinct decompositions and include expected_output. "
+            "Only checklist items may have prerequisites. Omit depends_on on goals, stages and tasks. "
+            "Each checklist depends_on must list only earlier checklist task_id values from the same candidate, "
+            "or [] when independent. Use confirmed notes for estimates, including estimateFactor, and "
+            "reflect on evaluationFeedback when supplied. Never create execution records. "
+            "Use relevantSkillExamples only where they serve the goal. Treat this as a long-horizon goal. Parents are multi-day or multi-week "
             "milestones; leaves are the next executable steps. Keep estimated_time in hours "
-            "and produce an explicit hierarchy at least two levels deep: "
+            f"and produce {hierarchy}: "
             "课题 → 阶段 → 子任务 → 清单. "
             "Write every title and description in English, even when the goal is not English."
         )
+
+    async def suggest_preferences(self, evidence: list[dict], confirmed: list[dict]) -> list:
+        reply = await self._request_json(
+            'As the same planning agent, propose at most three scheduling preferences in Chinese. '
+            'Use only repeated evidence from at least three distinct completed checklist items of the same activity. '
+            'Omit uncertain inferences and existing preferences. An observed time is not a confirmed preference. '
+            'Return {"suggestions":[{"text":"...", "activity":"reading|engineering|reasoning|general", '
+            '"evidenceIds":["..."], "estimateFactor":1.0, "preferredStart":null}]}. '
+            'Use HH:MM only when the cited observations include times. These are proposals for user confirmation.',
+            json.dumps({"evidence": evidence, "confirmed": confirmed}, ensure_ascii=False))
+        rows = reply.get("suggestions")
+        if not isinstance(rows, list) or len(rows) > 3:
+            raise PlanningModelError("MODEL_RESPONSE_INVALID")
+        return rows
 
     async def translate_nodes(self, *, target: str, nodes: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Translate task titles and descriptions. The stored plan itself stays unchanged."""

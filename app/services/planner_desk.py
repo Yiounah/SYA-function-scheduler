@@ -11,6 +11,7 @@ import asyncio
 import copy
 import json
 import math
+import logging
 import os
 from collections import deque
 from contextlib import contextmanager
@@ -28,6 +29,10 @@ from app.core.memory_store import PlannedProject
 from app.models.persona import resolve_persona
 from app.models.task_tree import TaskNode, TaskStatus
 from app.models.voyage import Voyage, VoyagePhase
+from app.services.planner_memory import activity, memory_context, sync_tips
+from app.services.plan_evaluator import dependency_graph, rank_plans
+from app.services.step_review import describe_pending_steps
+from app.services.plan_revision import apply_revision, revision_outline
 from app.services.timeline import clock, minutes, scheduler_config
 from app.services.calendar import CYCLE_DEFAULTS, build_slots, calendar_changes, clock_minutes, iso_date, routine_on, routine_snapshot, routine_view, validate_routine, window, with_routine_change, work_intervals
 from app.services.granularity import TARGETS, adjust, adjustable, target_minutes
@@ -76,6 +81,7 @@ class PlannerDesk:
         self.lock = asyncio.Lock()
         self.events: deque[dict[str, Any]] = deque(maxlen=2000)
         self.subscribers: set[asyncio.Queue] = set()
+        self.notes: list[dict] = []
         self.slots: list[dict[str, Any]] = []
         self.disk_revision = 0
         self.last_save_conflict = False
@@ -104,6 +110,7 @@ class PlannerDesk:
             "revision": self.revision,
             "projects": projects,
             "config": self.overrides,
+            "confirmedNotes": self.notes,
             "commits": self.commits,
             "events": list(self.events),
             "slots": slots,
@@ -121,8 +128,16 @@ class PlannerDesk:
                 temporary.replace(path)
                 self.slots = slots
                 self.disk_revision = self.revision
+                self.export_notes(path)
             finally:
                 temporary.unlink(missing_ok=True)
+
+    def export_notes(self, path):
+        try:
+            sync_tips(path.parent, self.notes)
+        except OSError:
+            # planner.json is authoritative. Repair the Markdown projection on load/save.
+            logging.getLogger(__name__).warning("Could not refresh TIPS.md from confirmed preferences.")
 
     def emit(self, name: str, **payload: Any) -> dict[str, Any]:
         event = {"event": name, "payload": payload, "id": uuid4().hex, "timestamp": datetime.now(timezone.utc).isoformat()}
@@ -157,7 +172,10 @@ def node_from_stored(data: dict[str, Any], parent_id: str | None = None) -> Task
         actual_time=data.get("actual_time"),
         deadline=data.get("deadline"),
         scheduled_date=data.get("scheduled_date"),
-        source_task_ids=data.get("source_task_ids") or data.get("sourceTaskIds") or [],
+        depends_on=data.get("depends_on", []),
+        expected_output=data.get("expected_output", ""),
+        actual_outcome=data.get("actual_outcome", ""),
+        source_task_ids=data.get("source_task_ids", data.get("sourceTaskIds")) or [],
         children=children,
     )
 
@@ -172,6 +190,10 @@ def voyage_from_stored(data: dict[str, Any]) -> Voyage:
         human_gate_reason=data.get("human_gate_reason"),
         started_at=_parse_time(data["started_at"]),
         updated_at=_parse_time(data["updated_at"]),
+        suggested_order=data.get("suggested_order", []),
+        outline_order=data.get("outline_order", []),
+        scheduling_from=_parse_time(data["scheduling_from"]) if data.get("scheduling_from") else None,
+        scheduling_notes=data.get("scheduling_notes") or [],
         generation_mode=data.get("generation_mode", "unknown"),
     )
 
@@ -186,7 +208,29 @@ def _depth(node: TaskNode) -> int:
     return 1 + max(_depth(child) for child in node.children)
 
 
-def validate_tree(payload: dict[str, Any]) -> TaskNode | JSONResponse:
+def _expand_model_dependencies(root: TaskNode) -> None:
+    """Translate finish-to-start constraints on a generated group to its checklist items."""
+    groups = {
+        node.task_id: [leaf.task_id for leaf in node.iter_leaves()]
+        for node in root.iter_nodes() if node.children
+    }
+
+    def visit(node: TaskNode, inherited: list[str]) -> None:
+        dependencies = list(dict.fromkeys(inherited + node.depends_on))
+        if node.children:
+            node.depends_on = []
+            for child in node.children:
+                visit(child, dependencies)
+            return
+        # Keep unknown IDs and self-edges so dependency_graph can reject them.
+        node.depends_on = list(dict.fromkeys(
+            leaf_id for key in dependencies for leaf_id in groups.get(key, [key])
+        ))
+
+    visit(root, [])
+
+
+def validate_tree(payload: dict[str, Any], *, new_model_plan: bool = False) -> TaskNode | JSONResponse:
     try:
         root = node_from_stored(payload)
     except Exception:
@@ -210,6 +254,12 @@ def validate_tree(payload: dict[str, Any]) -> TaskNode | JSONResponse:
                     date.fromisoformat(value[:10])
                 except ValueError:
                     return failure(422, "INVALID_TREE", "Task dates must use ISO 8601.")
+    if new_model_plan:
+        _expand_model_dependencies(root)
+    try:
+        dependency_graph(root)
+    except ValueError as exc:
+        return failure(422, "INVALID_DEPENDENCY", str(exc.args[0]))
     return root
 
 
@@ -224,6 +274,13 @@ def public_tree(root: TaskNode, project_id: str | None = None, depth: int = 0) -
 
 def draft_payload(desk: PlannerDesk, draft_id: str, root: TaskNode | None, warnings: list[str]) -> dict[str, Any]:
     draft = desk.drafts[draft_id]
+    pending_ids = {n.task_id for n in root.iter_leaves() if n.status in (TaskStatus.PENDING, TaskStatus.IN_PROGRESS)} if root else set()
+    execution_order = list(dict.fromkeys(s["taskId"] for s in draft["slots"]
+                            if s.get("projectId") == draft.get("projectId") and s.get("taskId") in pending_ids
+                            and s.get("status") in ("upcoming", "active")))
+    unscheduled = sorted(pending_ids.difference(execution_order))
+    if unscheduled:
+        warnings = [*warnings, "Unscheduled checklist items: " + ", ".join(root.find_node(key).title for key in unscheduled)]
     return {
         "draftId": draft_id,
         "baseRevision": draft["baseRevision"],
@@ -232,6 +289,9 @@ def draft_payload(desk: PlannerDesk, draft_id: str, root: TaskNode | None, warni
         "projectId": draft.get("projectId"),
         "tree": public_tree(root, draft.get("projectId")) if root else None,
         "proposedSlots": draft.get("slots", []),
+        "executionOrder": execution_order,
+        "unscheduledTaskIds": unscheduled,
+        "evaluation": draft.get("evaluation"),
         "generationMode": draft.get("generationMode", "deterministic"),
         "expiresAt": draft["expiresAt"],
         "canCommit": draft.get("canCommit", True),
@@ -247,6 +307,13 @@ async def restore_desk(container: AppContainer, desk: PlannerDesk) -> None:
         return
     desk.revision = int(raw.get("revision") or 0)
     desk.disk_revision = desk.revision
+    desk.notes = list(raw.get("confirmedNotes") or [])
+    path = desk.storage_path()
+    if path and (desk.notes or path.with_name("TIPS.md").exists()):
+        # Export only the current disk revision, under the same cross-process lock as save.
+        with _file_lock(path.with_suffix(".lock")):
+            if desk.load().get("revision") == desk.disk_revision:
+                desk.export_notes(path)
     desk.overrides = dict(raw.get("config") or {})
     desk.overrides.pop("llm", None)
     desk.commits = dict(raw.get("commits") or {})
@@ -368,7 +435,21 @@ def _new_draft(desk: PlannerDesk, *, root: TaskNode | None, projects: list[Plann
     draft_id = uuid4().hex
     proposed = list(projects)
     if project is not None and root is not None:
-        replacement = PlannedProject(project.voyage, root)
+        project = PlannedProject(project.voyage.model_copy(deep=True), root)
+        if kind in ("plan", "granularity"):
+            project.voyage.scheduling_notes = copy.deepcopy(desk.notes)
+        if metadata.get("generationMode") == "model":
+            project.voyage.scheduling_from = now
+        if metadata.get("evaluation"):
+            reviewed = metadata["evaluation"]
+            best = next(r for r in reviewed["candidates"] if r["candidate"] == reviewed["selectedCandidate"]
+                        and r["score"] == reviewed["selectedScore"])
+            project.voyage.outline_order = [n.task_id for n in root.iter_leaves()]
+            project.voyage.suggested_order = best["simulatedOrder"]
+        elif kind == "plan":
+            project.voyage.outline_order = []
+            project.voyage.suggested_order = []
+        replacement = project
         proposed = [replacement if p.voyage.voyage_id == project.voyage.voyage_id else p for p in proposed]
         if not any(p.voyage.voyage_id == project.voyage.voyage_id for p in projects):
             proposed.append(replacement)
@@ -398,6 +479,16 @@ async def preview_plan(container: AppContainer, desk: PlannerDesk, body: dict[st
         return failure(404, "PROJECT_NOT_FOUND", "Choose an existing project to revise.")
     if body.get("expectedRevision") is not None and body["expectedRevision"] != base_revision:
         return failure(409, "STALE_DRAFT", "The project changed. Reload it before editing.")
+    scope_id = body.get("scopeTaskId")
+    scope = owner.tree.find_node(scope_id) if owner and scope_id else None
+    if scope_id:
+        if scope is None or scope_id not in {task.task_id for stage in owner.tree.children for task in stage.children}:
+            return failure(422, "INVALID_SCOPE", "Select a subtask in the current project.")
+        if body.get("tree") is not None or body.get("allowSample") or not any(adjustable(n) for n in scope.iter_leaves()):
+            return failure(422, "INVALID_SCOPE", "A local decomposition requires editable checklist items.")
+        goal = owner.voyage.goal
+        if body.get("availability") or (body.get("deadline_days") is not None and body["deadline_days"] != owner.voyage.deadline_days):
+            return failure(422, "INVALID_SCOPE", "Change project availability or deadline in a project-wide revision.")
     persona = resolve_persona(body.get("persona") or "balanced")
     try:
         config = normalize_routine(desk.overrides, body.get("availability") or {})
@@ -406,22 +497,97 @@ async def preview_plan(container: AppContainer, desk: PlannerDesk, body: dict[st
     except (ValueError, TypeError, KeyError):
         return failure(422, "INVALID_ROUTINE", "Availability or timezone is invalid.")
     mode = "manual" if body.get("tree") is not None else "model"
+    evaluation = None
     if body.get("tree") is not None:
         tree_json = body["tree"]
     else:
         sample = bool(body.get("allowSample"))
         mode = "sample" if sample else "model"
         try:
-            tree_json = _sample_tree(goal) if sample else await container.llm_gateway.generate_task_tree(
-                goal=goal, persona=persona, strategy=None,
-                context={"cognitive_phase": "intent_capture", "goal": goal, "projectId": body.get("projectId"), "granularity": body.get("granularity"), "availability": routine_snapshot(config), "timezone": config.get("timezone", "Asia/Shanghai"), "deadline_days": body.get("deadline_days"), "shape": "goal -> stage -> task -> leaf", "existing_tree": owner.tree.model_dump(mode="json") if owner else None},
-                response_schema=_plan_schema(),
-                allow_mock=False,
-            )
+            target = planning_minutes(body.get("granularity"), config)
+            constraints = {"granularity": body.get("granularity"), "targetMinutes": target, "availability": routine_snapshot(config),
+                           "timezone": config.get("timezone", "Asia/Shanghai"), "deadline_days": body.get("deadline_days") if body.get("deadline_days") is not None else (owner.voyage.deadline_days if owner else None)}
+            memory = memory_context(projects, owner, scope.title if scope else goal, desk.events, desk.notes)
+            constraints.update(workingMemory={key: value for key, value in memory.items() if key != "skills"},
+                               relevantSkillExamples=memory["skills"], requestedCandidates=2)
+            async def propose(feedback=None):
+                context = {**constraints, **({"evaluationFeedback": feedback} if feedback else {})}
+                if owner:
+                    outline = revision_outline(owner.tree)
+                    if scope:
+                        scope_nodes = set(_ids(scope))
+                        for row, node in zip(outline, owner.tree.iter_nodes()):
+                            if node.task_id not in scope_nodes:
+                                row["locked"] = True
+                        context["scope"] = {"subtask": scope.title, "instruction":
+                            "Replace only the selected subtask's pending checklist with alternative actionable decompositions."}
+                    return await container.llm_gateway.revise_plan(goal, outline, {
+                        **context, "previous_goal": owner.voyage.goal, "persona": persona.model_dump(mode="json")})
+                return await container.llm_gateway.generate_task_tree(
+                    goal=goal, persona=persona, strategy=None, context=context,
+                    response_schema={"type": "object", "required": ["candidates"], "properties": {
+                        "candidates": {"type": "array", "minItems": 2, "maxItems": 2, "items": _plan_schema()}}},
+                    allow_mock=False)
+
+            def unpack(reply, first_id=1):
+                variants = reply.get("candidates", [reply]) if isinstance(reply, dict) else []
+                if not isinstance(variants, list) or not 1 <= len(variants) <= 3:
+                    raise PlanningModelError("MODEL_RESPONSE_INVALID")
+                valid, identifiers, rejected = [], [], []
+                error = None
+                for candidate_id, item in enumerate(variants, first_id):
+                    try:
+                        raw = apply_revision(owner.tree, item) if owner and not sample else item
+                        node = validate_tree(raw, new_model_plan=owner is None and not sample)
+                    except PlanningModelError as exc:
+                        node = failure(422, exc.code, str(exc))
+                    if isinstance(node, TaskNode):
+                        node = checked_candidate(node, owner)
+                    if isinstance(node, TaskNode) and scope:
+                        replacement = node.find_node(scope_id)
+                        graft = owner.tree.model_copy(deep=True)
+                        parent = graft.find_node(scope.parent_id)
+                        if replacement:
+                            parent.children = [replacement if child.task_id == scope_id else child for child in parent.children]
+                        if replacement is None or graft != node:
+                            node = failure(422, "INVALID_SCOPE", "The proposal changes work outside the selected subtask.")
+                    if isinstance(node, JSONResponse):
+                        error = node
+                        rejected.append({"proposal": candidate_id, **json.loads(node.body)["error"]})
+                    else:
+                        valid.append(node)
+                        identifiers.append(candidate_id)
+                return valid, identifiers, rejected, error
+
+            request_end = asyncio.get_running_loop().time() + min(180, container.settings.llm_timeout_seconds)
+            reply = _sample_tree(goal) if sample else await propose()
+            candidates, identifiers, rejected, error = unpack(reply)
+            if not candidates:
+                return error
+            days = body.get("deadline_days") or (owner.voyage.deadline_days if owner else None)
+            capacity = days * sum(end-start for start, end in work_intervals(config)) if days else None
+            chosen, evaluation = rank_plans(candidates, memory, target, capacity, scope_task_id=scope_id, intervals=work_intervals(config), candidate_ids=identifiers)
+            winner = next(row for row in evaluation["candidates"] if row["score"] == evaluation["selectedScore"])
+            remaining = request_end - asyncio.get_running_loop().time()
+            if not sample and "candidates" in reply and winner["issues"] and remaining >= 5:
+                try:
+                    repaired = await asyncio.wait_for(propose({"candidate": chosen.model_dump(mode="json"),
+                                              "matrix": evaluation["matrix"], "issues": winner["issues"][:12]}), timeout=remaining)
+                    fixes, fix_ids, invalid, _ = unpack(repaired, len(candidates) + len(rejected) + 1)
+                    rejected.extend(invalid)
+                    chosen, evaluation = rank_plans(candidates + fixes, memory, target, capacity, scope_task_id=scope_id, intervals=work_intervals(config), candidate_ids=identifiers + fix_ids)
+                except PlanningModelError as exc:
+                    evaluation["repairError"] = exc.code
+                except TimeoutError:
+                    evaluation["repairError"] = "MODEL_TIMEOUT"
+            evaluation["rejected"] = rejected
+            tree_json = chosen.model_dump(mode="json")
         except PlanningModelError as exc:
             return failure(422, exc.code, str(exc))
-        except (RuntimeError, ValueError):
-            return failure(422, "MODEL_UNAVAILABLE", "The planning model did not return a plan. Retry or explicitly choose the sample plan.")
+        except ValueError:
+            return failure(422, "MODEL_RESPONSE_INVALID", "The generated plan is invalid.")
+        except RuntimeError:
+            return failure(422, "MODEL_UNAVAILABLE", "The planning model did not return a plan. Please try again.")
     validated = validate_tree(tree_json)
     if isinstance(validated, JSONResponse):
         return validated
@@ -443,14 +609,43 @@ async def preview_plan(container: AppContainer, desk: PlannerDesk, body: dict[st
             prefix = uuid4().hex[:8] + "-"
             for node in validated.iter_nodes():
                 node.task_id = prefix + node.task_id
+                node.depends_on = [prefix + key for key in node.depends_on]
             validated = node_from_stored(validated.model_dump(mode="json"))
+            if evaluation:
+                for report in evaluation["candidates"]:
+                    if report["candidate"] == evaluation["selectedCandidate"]:
+                        report["simulatedOrder"] = [prefix + k for k in report["simulatedOrder"]]
+                        for issue in report["issues"]:
+                            issue["nodeId"] = prefix + issue["nodeId"]
         project = PlannedProject(Voyage(goal=goal, persona=persona.persona_id, deadline_days=body.get("deadline_days"), generation_mode=mode), validated)
+    if base_revision != desk.revision:
+        return failure(409, "STALE_DRAFT", "Tasks changed during planning. Please preview again.")
     warnings = ["Sample plan: generated locally without a live model."] if mode == "sample" else []
-    draft_id, draft = _new_draft(desk, root=validated, projects=projects, project=project, kind="plan", revision=base_revision, generationMode=mode, config=config)
+    draft_id, draft = _new_draft(desk, root=validated, projects=projects, project=project, kind="plan", revision=base_revision, generationMode=mode, config=config, evaluation=evaluation, taskId=scope_id)
     if any(slot.get("overDeadline") for slot in draft["slots"]):
         warnings.append("Some work exceeds the deadline and is shown on later days.")
     desk.emit("schedule.plan_generated", draftId=draft_id, generationMode=mode, projectId=project.voyage.voyage_id)
     return draft_payload(desk, draft_id, validated, warnings)
+
+
+def planning_minutes(grain, config):
+    level = {"fine": "finer", "steady": "standard", "wide": "coarser"}.get(grain, grain)
+    return TARGETS.get(level, (config.get("todayGrain") or {}).get("targetMinutes") or config.get("focusMinutes", 45))
+
+
+def checked_candidate(root, owner):
+    if any((depth == 3) != node.is_leaf for node, depth in _walk_depth(root)):
+        return failure(422, "INVALID_TREE", "Every plan must have four levels.")
+    if owner and (root.task_id != owner.tree.task_id or not _preserves_execution(owner.tree, root)):
+        return failure(409, "PROTECTED_TASK", "Existing execution records must be preserved.")
+    existing = {n.task_id: n for n in owner.tree.iter_nodes()} if owner else {}
+    for node in root.iter_nodes():
+        old = existing.get(node.task_id)
+        if (node.status, node.actual_time, node.actual_outcome) != (
+            (old.status, old.actual_time, old.actual_outcome) if old else (TaskStatus.PENDING, None, "")
+        ):
+            return failure(422, "INVALID_TREE", "Planning cannot create execution records.")
+    return root
 
 
 def _sample_tree(goal: str) -> dict[str, Any]:
@@ -465,8 +660,26 @@ def _sample_tree(goal: str) -> dict[str, Any]:
 
 
 def _plan_schema(depth: int = 0) -> dict[str, Any]:
-    children = {"type": "array", "maxItems": 0} if depth == 3 else {"type": "array", "minItems": 1, "maxItems": 20, "items": _plan_schema(depth + 1)}
-    return {"type": "object", "required": ["task_id", "title", "estimated_time", "children"], "properties": {"task_id": {"type": "string", "minLength": 1}, "title": {"type": "string", "minLength": 1}, "description": {"type": "string"}, "estimated_time": {"type": "number", "minimum": MIN_LEAF_HOURS, "maximum": MAX_LEAF_HOURS}, "status": {"type": "string", "enum": ["PENDING", "IN_PROGRESS", "DONE", "BLOCKED", "SKIPPED"]}, "children": children}}
+    checklist = depth == 3
+    children = {"type": "array", "maxItems": 0} if checklist else {
+        "type": "array", "minItems": 1, "maxItems": 20, "items": _plan_schema(depth + 1)
+    }
+    return {
+        "type": "object",
+        "required": ["task_id", "title", "estimated_time", "children"],
+        "properties": {
+            "task_id": {"type": "string", "minLength": 1},
+            "title": {"type": "string", "minLength": 1},
+            "description": {"type": "string"},
+            "expected_output": {"type": "string"},
+            "depends_on": {"type": "array", "items": {"type": "string"}} if checklist else {
+                "type": "array", "maxItems": 0
+            },
+            "estimated_time": {"type": "number", "minimum": MIN_LEAF_HOURS, "maximum": MAX_LEAF_HOURS},
+            "status": {"type": "string", "enum": ["PENDING"]},
+            "children": children,
+        },
+    }
 
 
 def _walk_depth(root: TaskNode, depth: int = 0):
@@ -569,6 +782,32 @@ async def commit_draft(container: AppContainer, desk: PlannerDesk, draft_id: str
         if len(desk.commits) > 1000:
             desk.commits.pop(next(iter(desk.commits)))
         confirmed_event = {"event": event, "id": uuid4().hex, "timestamp": datetime.now(timezone.utc).isoformat(), "payload": {"draftId": draft_id, "requestId": request_id, "projectId": project_id}}
+        if root is not None and draft["kind"] != "routine":
+            old_tree = owner.tree if owner else None
+            old = {n.task_id: n for n in old_tree.iter_nodes()} if old_tree else {}
+            new = {n.task_id: n for n in root.iter_nodes()}
+            changed = [key for key, n in new.items() if key not in old or
+                       (n.title, n.estimated_time, n.depends_on) !=
+                       (old[key].title, old[key].estimated_time, old[key].depends_on)]
+            adjustment = {"kind": draft.get("generationMode") if draft["kind"] == "plan" else draft["kind"],
+                          "revision": desk.revision, "activity": activity(root.title),
+                          "targetMinutes": draft.get("targetMinutes"), "scopeTaskId": draft.get("taskId"),
+                          "changed": [{"id": k, "before": old[k].title if k in old else None,
+                                       "after": new[k].title, "minutes": minutes(new[k].estimated_time)} for k in changed[:24]],
+                          "removed": [k for k in old if k not in new][:24]}
+            if draft.get("evaluation"):
+                reviewed = draft["evaluation"]
+                best_by_id = {}
+                for report in reviewed["candidates"]:
+                    key = report["candidate"]
+                    if key not in best_by_id or best_by_id[key]["score"] < report["score"]:
+                        best_by_id[key] = report
+                selected = best_by_id.pop(reviewed["selectedCandidate"])
+                improved = [rule for rule, value in selected["criteria"].items()
+                            if any(value > other["criteria"][rule] for other in best_by_id.values())]
+                adjustment.update(improvedCriteria=improved, selectedCandidate=reviewed["selectedCandidate"], score=reviewed["selectedScore"],
+                                  matrixVersion=reviewed["matrix"]["version"], matrix=reviewed["matrix"])
+            confirmed_event["payload"]["adjustment"] = adjustment
         desk.events.append(confirmed_event)
         if not await _save_replacement(container, desk, projects):
             desk.overrides = old_config
@@ -581,21 +820,6 @@ async def commit_draft(container: AppContainer, desk: PlannerDesk, draft_id: str
         desk.emit("task.updated", projectId=project_id, revision=desk.revision, draftId=draft_id)
         desk.emit("timeline.changed", projectId=project_id, revision=desk.revision)
         return result
-
-
-async def describe_pending_steps(container: AppContainer, root: TaskNode, ids: set[str], context: dict) -> None:
-    """Only replace titles on the private draft. The scheduler owns IDs, time and progress."""
-    nodes = {n.task_id: n for n in root.iter_nodes()}
-    steps = [
-        {"id": n.task_id, "title": n.title, "description": n.description,
-         "task": nodes[n.parent_id].title if n.parent_id in nodes else root.title,
-         "minutes": minutes(n.estimated_time)}
-        for n in root.iter_leaves() if n.task_id in ids and adjustable(n)
-    ]
-    for start in range(0, len(steps), 24):
-        titles = await container.llm_gateway.replan_steps(root.title, steps[start:start + 24], context)
-        for task_id, title in titles.items():
-            nodes[task_id].title = title
 
 
 async def preview_granularity(container: AppContainer, desk: PlannerDesk, body: dict[str, Any]) -> dict[str, Any] | JSONResponse:
@@ -635,27 +859,41 @@ async def preview_granularity(container: AppContainer, desk: PlannerDesk, body: 
         warnings.append("The running checklist item and its Focus session are preserved; only unstarted sibling steps are adjusted.")
     if not any(adjustable(n) for n in target.iter_leaves()):
         return failure(409, "NO_PENDING_TASKS", "Only unstarted, unfinished work can be adjusted.")
-    summary = adjust(copied, adjustment_id, level, target_duration)
+    memory = memory_context(projects, owner, target.title, desk.events, desk.notes)
+    split_cap = target_duration
+    if monitor_split and target.is_leaf and adjustable(target) and 5 < minutes(target.estimated_time) <= target_duration:
+        split_cap = max(5, minutes(target.estimated_time) // 2)
+    summary = adjust(copied, adjustment_id, level, split_cap)
+    evaluation = None
+    alternatives = [copied]
     mode = "deterministic"
     if summary["changed"] and container.llm_gateway.configured:
         original = {n.task_id: n for n in owner.tree.iter_leaves()}
         changed = {n.task_id for n in copied.iter_leaves() if original.get(n.task_id) != n}
         try:
-            await describe_pending_steps(container, copied, changed, {
+            warnings.extend(await describe_pending_steps(container, copied, changed, {
                 "level": level, "targetMinutes": target_duration, "reason": body.get("reason"),
-            })
+                "requestedCandidates": 2, "workingMemory": memory, "availability": routine_view(desk.overrides),
+                "deadlineDays": owner.voyage.deadline_days,
+            }, alternatives=alternatives))
         except PlanningModelError as exc:
             return failure(422, exc.code, str(exc))
-        for change in summary["changes"]:
-            change["afterTitles"] = [copied.find_node(key).title for key in change["afterTaskIds"]]
         mode = "model"
     elif summary["changed"]:
         warnings.append('Duration-based adjustment only; review each concrete next action before confirming.')
+    if summary["changed"]:
+        scope = {key for change in summary["changes"] for key in change["afterTaskIds"]}
+        try:
+            copied, evaluation = rank_plans(alternatives, memory, target_duration, scope=scope, intervals=work_intervals(desk.overrides))
+        except ValueError:
+            return failure(422, "INVALID_DEPENDENCY", "The adjustment would break a prerequisite.")
+        for change in summary["changes"]:
+            change["afterTitles"] = [copied.find_node(key).title for key in change["afterTaskIds"]]
     if base_revision != desk.revision:
         return failure(409, "STALE_DRAFT", "Tasks changed during preview. Reload and try again.")
     if not summary['changed']:
         warnings.append('Existing steps already fit this duration, or no adjacent unstarted steps can be combined. The plan will not be changed.')
-    draft_id, draft = _new_draft(desk, root=copied, projects=projects, project=owner, kind="granularity", revision=base_revision, generationMode=mode, taskId=task_id, level=level, targetMinutes=target_duration, reason=body.get("reason"), focusSessionId=body.get("focusSessionId"), changeSummary=summary, canCommit=summary['changed'])
+    draft_id, draft = _new_draft(desk, root=copied, projects=projects, project=owner, kind="granularity", revision=base_revision, generationMode=mode, taskId=task_id, level=level, targetMinutes=target_duration, reason=body.get("reason"), focusSessionId=body.get("focusSessionId"), changeSummary=summary, evaluation=evaluation, canCommit=summary['changed'])
     payload = draft_payload(desk, draft_id, copied, warnings)
     payload["events"] = [{"name": "schedule.granularity_requested", "taskId": task_id, "level": level, "draftId": draft_id}]
     payload["context"] = {key: draft.get(key) for key in ("taskId", "level", "targetMinutes", "reason", "focusSessionId")}
@@ -683,12 +921,13 @@ async def preview_routine(container: AppContainer, desk: PlannerDesk, body: dict
     before_slots = build_slots(projects, desk.overrides, desk.slots)
     base_revision = desk.revision
     updated_trees = {}
+    warnings = []
     changes = []
     proposed = list(projects)
     old_routine = routine_snapshot(routine_on(desk.overrides, effective))
     new_routine = routine_snapshot(config)
     if container.llm_gateway.configured and old_routine != new_routine:
-        next_slots = build_slots(projects, config, desk.slots)
+        next_slots = build_slots(projects, config if config is not None else desk.overrides, desk.slots)
         moved = set(calendar_changes(before_slots, next_slots, config)["movedTaskIds"])
         # A checklist with any work before the effective date keeps its identity and history.
         future = {s["taskId"] for s in next_slots if s.get("taskId")}
@@ -711,7 +950,7 @@ async def preview_routine(container: AppContainer, desk: PlannerDesk, body: dict
             if not ids:
                 continue
             try:
-                await describe_pending_steps(container, root, ids, {"routine": new_routine})
+                warnings.extend(await describe_pending_steps(container, root, ids, {"routine": new_routine}))
             except PlanningModelError as exc:
                 return failure(422, exc.code, str(exc))
             for change in summary["changes"]:
@@ -725,6 +964,10 @@ async def preview_routine(container: AppContainer, desk: PlannerDesk, body: dict
                     changes.append({"beforeTitles": [original[key].title], "afterTitles": [revised.title],
                                     "beforeMinutes": duration, "afterMinutes": duration})
             if root != project.tree:
+                try:
+                    dependency_graph(root)
+                except ValueError:
+                    return failure(422, "INVALID_DEPENDENCY", "The routine adjustment would break a prerequisite.")
                 proposed[index] = PlannedProject(project.voyage, root)
                 updated_trees[project.voyage.voyage_id] = root
     if base_revision != desk.revision:
@@ -741,7 +984,8 @@ async def preview_routine(container: AppContainer, desk: PlannerDesk, body: dict
     summary['changed'] = routine_view(desk.overrides) != routine_view(config) or desk.overrides.get('routineHistory') != config.get('routineHistory') or summary['changed']
     draft['changeSummary'] = summary
     draft['canCommit'] = summary['changed']
-    warnings = [] if summary['movedCount'] else ['No unfinished tasks move; the confirmed routine will apply to future work.']
+    if not summary['movedCount']:
+        warnings.append('No unfinished tasks move; the confirmed routine will apply to future work.')
     if any(entry['fromDate'] > effective.isoformat() for entry in desk.overrides.get('routineHistory', [])):
         warnings.append('This confirmation replaces routine changes previously scheduled after the selected effective date.')
     if summary['overflowCount']:

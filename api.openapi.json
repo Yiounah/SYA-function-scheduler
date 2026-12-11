@@ -375,7 +375,18 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "type": "object",
+                "properties": {
+                  "actualOutcome": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "actualMinutes": {
+                    "type": "number",
+                    "minimum": 0,
+                    "nullable": true
+                  }
+                }
               }
             }
           }
@@ -690,7 +701,8 @@
                     "enum": [
                       "finer",
                       "standard",
-                      "coarser"
+                      "coarser",
+                      "custom"
                     ]
                   },
                   "availability": {
@@ -724,6 +736,10 @@
                   "expectedRevision": {
                     "type": "integer",
                     "minimum": 0
+                  },
+                  "scopeTaskId": {
+                    "type": "string",
+                    "description": "Optional saved subtask. Candidate edits may change only this subtree and must preserve execution records."
                   }
                 },
                 "anyOf": [
@@ -953,11 +969,11 @@
                     "type": "integer",
                     "minimum": 5,
                     "maximum": 120,
-                    "description": "Required for custom: integer 5–120. Presets are fixed at 25/45/90; a legacy preset request with a different explicit duration is treated as custom. The returned context.level identifies the normalized choice."
+                    "description": "Required for custom: integer 5–120. Presets are fixed at 30/45/60; a legacy preset request with a different explicit duration is treated as custom. The returned context.level identifies the normalized choice."
                   },
                   "shouldSplit": {
                     "type": "boolean",
-                    "description": "Omit for manual adjustments. False skips without a draft. True previews a 25-minute finer split for the supplied Focus task and session."
+                    "description": "Omit for manual adjustments. False skips without a draft. True previews a 30-minute finer split for the supplied Focus task and session."
                   }
                 },
                 "if": {
@@ -1023,7 +1039,7 @@
             }
           }
         },
-        "description": "Choose one duration setting: finer (25), standard (45), coarser (90), or custom with targetMinutes (5–120). Custom reuses duration-based splitting and compatible adjacent-sibling merging; executed work and total estimates are preserved. For compatibility, legacy preset calls with a different explicit targetMinutes are normalized and persisted as custom."
+        "description": "Choose one duration setting: finer (30), standard (45), coarser (60), or custom with targetMinutes (5–120). Custom reuses duration-based splitting and compatible adjacent-sibling merging; executed work and total estimates are preserved. For compatibility, legacy preset calls with a different explicit targetMinutes are normalized and persisted as custom."
       }
     },
     "/api/scheduler/routine/preview": {
@@ -1200,6 +1216,84 @@
           }
         }
       }
+    },
+    "/api/scheduler/memory/notes": {
+      "get": {
+        "operationId": "memory.notes.get",
+        "summary": "Read confirmed preferences and suggestions with evidence",
+        "responses": {
+          "200": {
+            "description": "Current preferences and revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FunctionResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "memory.notes.confirm",
+        "summary": "Confirm the preferences used in future planning",
+        "responses": {
+          "200": {
+            "description": "Current preferences and revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FunctionResponse"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "expectedRevision",
+                  "notes"
+                ],
+                "properties": {
+                  "expectedRevision": {
+                    "type": "integer"
+                  },
+                  "notes": {
+                    "type": "array",
+                    "maxItems": 50,
+                    "items": {
+                      "$ref": "#/components/schemas/PlannerPreference"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/scheduler/memory/notes/suggest": {
+      "post": {
+        "operationId": "memory.notes.suggest",
+        "summary": "Ask the planning agent to propose preferences from repeated real execution records",
+        "responses": {
+          "200": {
+            "description": "Current preferences and revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FunctionResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1289,6 +1383,9 @@
           "actual_time": {
             "type": "number",
             "minimum": 0
+          },
+          "actual_outcome": {
+            "type": "string"
           }
         }
       },
@@ -1480,6 +1577,21 @@
           "scheduled_date": {
             "type": "string",
             "nullable": true
+          },
+          "depends_on": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Explicit prerequisite checklist IDs within this project."
+          },
+          "expected_output": {
+            "type": "string",
+            "description": "Checkable completion criterion."
+          },
+          "actual_outcome": {
+            "type": "string",
+            "description": "Observed outcome reported during execution."
           }
         }
       },
@@ -1636,6 +1748,67 @@
           },
           "beforeRoutine": {
             "$ref": "#/components/schemas/RoutineView"
+          },
+          "executionOrder": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Ordered pending/active checklist IDs in the preview calendar."
+          },
+          "evaluation": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "selectedCandidate": {
+                "type": "integer"
+              },
+              "selectedScore": {
+                "type": "number"
+              },
+              "matrix": {
+                "type": "object"
+              },
+              "candidates": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "candidate",
+                    "score",
+                    "issues",
+                    "simulatedOrder"
+                  ],
+                  "properties": {
+                    "candidate": {
+                      "type": "integer"
+                    },
+                    "score": {
+                      "type": "number"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "simulatedOrder": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "unscheduledTaskIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Pending checklist items awaiting a blocked or skipped prerequisite."
           }
         }
       },
@@ -1836,6 +2009,45 @@
             "description": "Short and recovery intervals, without taskId.",
             "items": {
               "$ref": "#/components/schemas/CalendarSlot"
+            }
+          }
+        }
+      },
+      "PlannerPreference": {
+        "type": "object",
+        "required": [
+          "text",
+          "activity"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "activity": {
+            "type": "string",
+            "enum": [
+              "general",
+              "reading",
+              "engineering",
+              "reasoning"
+            ]
+          },
+          "estimateFactor": {
+            "type": "number",
+            "minimum": 0.25,
+            "maximum": 4
+          },
+          "preferredStart": {
+            "type": "string",
+            "nullable": true,
+            "description": "Local preferred HH:MM when available."
+          },
+          "evidenceIds": {
+            "type": "array",
+            "maxItems": 30,
+            "items": {
+              "type": "string"
             }
           }
         }

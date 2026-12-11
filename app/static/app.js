@@ -4,7 +4,13 @@
 const COPY = {
   "zh": {
     "taskTree": "任务树",
-    "treeHint": "横向查看阶段，展开子任务和清单；同级顺序可以调整并自动保存。",
+    "treeHint": "点击名称编辑任务，点击箭头展开或收起。同级排序自动保存。",
+    "addStage": "新增阶段",
+    "treeEditorHint": "可改名称、调整清单时长或增删条目。已有执行记录的任务会保留。",
+    "editTree": "编辑任务树",
+    "editNode": "编辑{name}",
+    "toggleNode": "展开或收起{name}",
+    "reloadTree": "重新载入任务树",
     "expandAll": "全部展开",
     "collapseAll": "全部收起",
     "treeStage": "阶段 {number}",
@@ -23,6 +29,13 @@ const COPY = {
     "treeOrder": "同级排序",
     "treeSaveFailed": "展开状态尚未保存，下次展开或收起时会重试。",
 
+    "executionRecord": "执行记录", "recordMinutes": "实际耗时（分钟）", "recordOutcome": "实际产物", "saveRecord": "保存记录",
+    "replanSubtask": "重新拆解此子任务", "deriveNotes": "从执行记录归纳偏好", "noEvidence": "当前执行记录还不能支持新的偏好建议。",
+    "plannerNotes": "规划偏好", "newPreference": "补充偏好", "noteScope": "适用任务", "noteGeneral": "通用",
+    "noteReading": "文献阅读", "noteEngineering": "工程", "noteReasoning": "推导", "noteTime": "偏好的开始时间（可选）",
+    "savePreferences": "确认并保存偏好", "confirmedNotes": "已确认的偏好（可取消勾选）", "suggestedNotes": "根据实际耗时建议的偏好",
+    "noteEvidence": "{count} 条执行记录", "nextAction": "推荐下一步", "evaluation": "候选拆解评估",
+    "selectedPlan": "选中方案 {id} · {score}/100", "planScore": "方案 {id} · {score}/100",
     "brand": "任务规划",
     "newPlan": "新建规划",
     "nav": "导航",
@@ -97,9 +110,6 @@ const COPY = {
     "saveSchedule": "预览作息调整",
     "needSchedule": "请先修正标红的时间：开始必须早于结束，午饭和晚饭不计入工时。",
     "planningGrain": "规划粒度",
-    "personaMacro": "远距里程碑",
-    "personaBalanced": "均衡推进",
-    "personaMicro": "近距拆细",
     "cancel": "取消",
     "generateTimeline": "生成时间轴",
     "needGoal": "请先写下长程目标。",
@@ -114,27 +124,20 @@ const COPY = {
     "focusApply": "预览建议",
     "focusKeep": "保持当前作息",
     "dayGrain": "任务粒度",
-    "dayGrainHint": "选择固定 25、45、90 分钟，或自定义时长；四项只能选一项。确认草案后才会调整，已完成和进行中的任务保留。",
+    "dayGrainHint": "选择每个待办步骤的目标时长，预览后确认调整。",
     "dayGrainNote": "系统只提出建议，确认草案后才调整未开始的任务。",
-    "grainFine": "更细 · 25 分钟",
-    "grainSteady": "标准 · 45 分钟",
-    "grainWide": "更粗 · 90 分钟",
     "grainCustom": "自定义时长",
-    "grainChooseOne": "粒度设定（四选一）",
-    "grainCustomDetail": "5–120 分钟；输入会切换到自定义，仅当前选项生效。",
-    "grainPresetDetail": "当前使用固定 {minutes} 分钟。输入下方时长会切换到自定义。",
+    "customMinutes": "单步时长（分钟）",
+    "grainCustomDetail": "可输入 5–120 的整数分钟。",
+    "grainChooseOne": "每步目标粒度",
     "grainFineDetail": "按目标时长拆分较长清单，请检查每段具体要做什么。",
     "grainSteadyDetail": "按目标时长拆分或合并未开始的同级清单。",
     "grainWideDetail": "合并适合连续处理的未开始清单。",
     "grainUseToday": "预览调整",
-    "grainFineName": "更细",
-    "grainSteadyName": "标准",
-    "grainWideName": "更粗",
-    "grainSuggestFineTitle": "把今天拆细",
-    "grainSuggestWideTitle": "把今天的跨度放大",
-    "grainSuggestOverdue": "今天有 {count} 项过了计划时间还未完成。可以预览约 25 分钟一段的安排，再检查每段的具体行动。",
-    "grainSuggestOverrun": "有任务的记录时长超过了预计。可以预览约 25 分钟一段的安排，再检查每段的具体行动。",
-    "grainSuggestFlow": "今天已完成 {count} 项，且没有逾期任务。可以预览合并相邻清单，安排约 90 分钟的连续工作。",
+    "grainSuggestTitle": "建议使用{grain}",
+    "grainSuggestOverdue": "今天有 {count} 项过了计划时间还未完成。可以预览约 {minutes} 分钟一段的安排，再检查每段的具体行动。",
+    "grainSuggestOverrun": "有任务的记录时长超过了预计。可以预览约 {minutes} 分钟一段的安排，再检查每段的具体行动。",
+    "grainSuggestFlow": "今天已完成 {count} 项，且没有逾期任务。可以预览合并相邻清单，安排约 {minutes} 分钟的连续工作。",
     "grainSuggestApply": "预览调整",
     "grainSuggestKeep": "保持今天的粒度",
     "weekdays": [
@@ -150,15 +153,10 @@ const COPY = {
     "missingMonitorTask": "提醒中的任务已不可用，请明确选择要调整的任务。",
     "activeAdjustment": "进行中任务保持不变，仅调整其未开始的同级清单",
     "restPreference": "补充偏好",
-    "planSource": "规划方式",
-    "useModel": "模型生成",
-    "useSample": "示例演示（不调用模型）",
-    "previewHint": "先检查草案，再确认加入正式计划。",
     "generationStep": "步骤 {step} / 3",
     "generationElapsed": "已用 {time}",
     "generationPrepare": "准备请求",
     "generationPlan": "拆解目标",
-    "generationSample": "生成示例",
     "generationGrain": "调整步骤",
     "generationRoutine": "调整作息",
     "generationPreview": "读取预览",
@@ -167,6 +165,15 @@ const COPY = {
     "discardDraft": "取消草案",
     "confirmDraft": "确认并保存",
     "draftTitle": "检查规划草案",
+    "editDraft": "编辑",
+    "finishDraftEdit": "退出编辑",
+    "addDraftLevel": "新增{level}",
+    "removeDraftNode": "删除",
+    "newDraftNodes": ["新课题", "新阶段", "新子任务", "新清单项"],
+    "draftDuration": "预计时长（分钟）",
+    "draftNameRequired": "请输入任务名称。",
+    "emptyDraftBranch": "请在“{name}”下添加{level}，或删除这个空分支。",
+    "updatingDraft": "正在更新时间安排…",
     "routineDraftTitle": "检查作息调整",
     "grainDraftTitle": "检查粒度调整",
     "draftIntro": "检查任务、时间安排及影响范围。确认后才会写入正式计划。",
@@ -191,7 +198,7 @@ const COPY = {
     "adjustTarget": "调整范围",
     "allRemaining": "本课题尚未开始的任务",
     "noAdjustableTask": "请先建立课题并选择未完成任务。",
-    "modelUnavailable": "模型暂不可用。请重试，或返回并明确选择示例演示。",
+    "modelUnavailable": "模型暂不可用，请稍后重试。",
     "modelNotConfigured": "尚未配置模型密钥。请配置后重启应用，再重新生成。",
     "modelAuthFailed": "模型认证失败。请检查密钥是否有效，以及是否有该模型的使用权限。",
     "modelRateLimited": "模型请求受限。请检查可用额度，或稍后重试。",
@@ -201,6 +208,7 @@ const COPY = {
     "draftExpired": "草案已失效，请重新生成。",
     "saveFailed": "保存未确认，请重试；重试不会重复创建计划。",
     "syncFailed": "未能读取最新计划，请检查连接后重试。",
+    "loadingPlans": "正在读取已保存的计划…",
     "configFailed": "作息同步失败，请重试；正式计划未被本次操作修改。",
     "pendingStatus": "未开始",
     "activeStatus": "进行中",
@@ -225,7 +233,6 @@ const COPY = {
     "cyclesBeforeRecovery": "每几轮安排长休息",
     "cycleHint": "休息会占用可用时间窗口，预览会展示任务是否顺延。",
     "mealSettings": "用餐时间（不计入可用时间）",
-    "targetMinutes": "每个步骤的目标时长（分钟）",
     "targetRange": "{min}–{max} 分钟；{detail}",
     "selectedWork": "待调整 {count} 项 · 预计 {minutes} 分钟 · 保护 {preserved} 项已执行任务",
     "beforeLabel": "调整前",
@@ -240,6 +247,7 @@ const COPY = {
     "wholeTree": "查看完整任务树",
     "changeTo": "调整为",
     "totalSchedule": "专注和休息时间为全部排期汇总。",
+    "reviewStepTitles": "确认前请检查这些步骤是否重复或仅有分段编号",
     "durationAdjustment": "本次按时长分段或合并，请检查每步的具体行动；未使用模型重新理解任务内容。",
     "movedTasks": "排期变化的任务",
     "totalWorkMinutes": "全部专注时间",
@@ -256,8 +264,21 @@ const COPY = {
     "affectedDetails": "查看受影响任务"
   },
   "en": {
+    "executionRecord": "Execution record", "recordMinutes": "Actual duration (minutes)", "recordOutcome": "Actual result", "saveRecord": "Save record",
+    "replanSubtask": "Replan this subtask", "deriveNotes": "Suggest from execution records", "noEvidence": "No new preference is supported by the available records.",
+    "plannerNotes": "Planning preferences", "newPreference": "Add preference", "noteScope": "Applies to", "noteGeneral": "All tasks",
+    "noteReading": "Reading", "noteEngineering": "Engineering", "noteReasoning": "Reasoning", "noteTime": "Preferred start time (optional)",
+    "savePreferences": "Confirm and save preferences", "confirmedNotes": "Saved preferences (uncheck to remove)", "suggestedNotes": "Suggestions from actual durations",
+    "noteEvidence": "{count} execution records", "nextAction": "Recommended next step", "evaluation": "Candidate review",
+    "selectedPlan": "Selected option {id} · {score}/100", "planScore": "Option {id} · {score}/100",
     "taskTree": "Task tree",
-    "treeHint": "Explore stages from left to right. Expand tasks and checklists; sibling order saves automatically.",
+    "treeHint": "Click a title to edit, or a chevron to expand or collapse. Changes to sibling order save automatically.",
+    "addStage": "Add stage",
+    "treeEditorHint": "Edit names, change checklist durations, or add and remove items. Tasks with execution history are protected.",
+    "editTree": "Edit task tree",
+    "editNode": "Edit {name}",
+    "toggleNode": "Expand or collapse {name}",
+    "reloadTree": "Reload task tree",
     "expandAll": "Expand all",
     "collapseAll": "Collapse all",
     "treeStage": "Stage {number}",
@@ -350,9 +371,6 @@ const COPY = {
     "saveSchedule": "Preview routine change",
     "needSchedule": "Fix the times in red: start must be earlier than end, and meals are not work time.",
     "planningGrain": "Planning grain",
-    "personaMacro": "Distant milestones",
-    "personaBalanced": "Balanced",
-    "personaMicro": "Fine-grained",
     "cancel": "Cancel",
     "generateTimeline": "Generate timeline",
     "needGoal": "Write a long-horizon goal first.",
@@ -367,27 +385,20 @@ const COPY = {
     "focusApply": "Preview suggestion",
     "focusKeep": "Keep current hours",
     "dayGrain": "Task granularity",
-    "dayGrainHint": "Choose one fixed duration (25, 45 or 90 minutes), or a custom duration. Confirm the draft before applying; completed and active tasks are preserved.",
+    "dayGrainHint": "Choose a target duration per pending step, then preview and confirm the change.",
     "dayGrainNote": "This is a suggestion. Only confirmation changes not-yet-started tasks.",
-    "grainFine": "Finer · 25 min",
-    "grainSteady": "Standard · 45 min",
-    "grainWide": "Coarser · 90 min",
     "grainCustom": "Custom duration",
-    "grainChooseOne": "Duration setting (choose one)",
-    "grainCustomDetail": "5–120 minutes. Typing selects custom; only the selected option applies.",
-    "grainPresetDetail": "Using a fixed {minutes} minutes. Entering a duration below switches to custom.",
+    "customMinutes": "Minutes per step",
+    "grainCustomDetail": "Enter a whole number from 5 to 120.",
+    "grainChooseOne": "Target granularity per step",
     "grainFineDetail": "Split longer items by target duration; review what to do in each segment.",
     "grainSteadyDetail": "Split or combine unstarted sibling items to fit the target duration.",
     "grainWideDetail": "Combine suitable unstarted steps into a continuous block.",
     "grainUseToday": "Preview adjustment",
-    "grainFineName": "Finer",
-    "grainSteadyName": "Standard",
-    "grainWideName": "Wider",
-    "grainSuggestFineTitle": "Split today more finely",
-    "grainSuggestWideTitle": "Widen today's span",
-    "grainSuggestOverdue": "{count} items today are still open after their planned time. Split today into about 25-minute steps you can start right away.",
-    "grainSuggestOverrun": "A task’s recorded time exceeds its estimate. Preview roughly 25-minute segments and review each next action.",
-    "grainSuggestFlow": "You finished {count} items today with nothing overdue. Preview combining adjacent items into roughly 90-minute work periods.",
+    "grainSuggestTitle": "Try {grain}",
+    "grainSuggestOverdue": "{count} items today are still open after their planned time. Split today into about {minutes}-minute steps you can start right away.",
+    "grainSuggestOverrun": "A task’s recorded time exceeds its estimate. Preview roughly {minutes}-minute segments and review each next action.",
+    "grainSuggestFlow": "You finished {count} items today with nothing overdue. Preview combining adjacent items into roughly {minutes}-minute work periods.",
     "grainSuggestApply": "Preview adjustment",
     "grainSuggestKeep": "Keep today's grain",
     "weekdays": [
@@ -403,15 +414,10 @@ const COPY = {
     "missingMonitorTask": "The suggested task is unavailable. Choose the work you want to adjust.",
     "activeAdjustment": "Keep this active task; adjust only its unstarted sibling items",
     "restPreference": "Additional preferences",
-    "planSource": "Planning mode",
-    "useModel": "Generate with model",
-    "useSample": "Sample demo (no model call)",
-    "previewHint": "Review a draft before adding it to your saved plan.",
     "generationStep": "Step {step} of 3",
     "generationElapsed": "Elapsed {time}",
     "generationPrepare": "Prepare request",
     "generationPlan": "Break down goal",
-    "generationSample": "Build sample",
     "generationGrain": "Resize steps",
     "generationRoutine": "Adjust routine",
     "generationPreview": "Read preview",
@@ -420,6 +426,15 @@ const COPY = {
     "discardDraft": "Discard draft",
     "confirmDraft": "Confirm and save",
     "draftTitle": "Review plan draft",
+    "editDraft": "Edit",
+    "finishDraftEdit": "Finish editing",
+    "addDraftLevel": "Add {level}",
+    "removeDraftNode": "Remove",
+    "newDraftNodes": ["New project", "New stage", "New task", "New checklist item"],
+    "draftDuration": "Estimated minutes",
+    "draftNameRequired": "Enter a name for this task.",
+    "emptyDraftBranch": "Add a {level} under “{name}”, or remove the empty branch.",
+    "updatingDraft": "Updating schedule…",
     "routineDraftTitle": "Review routine change",
     "grainDraftTitle": "Review granularity change",
     "draftIntro": "Review tasks, scheduled times and affected work. Changes are saved only after confirmation.",
@@ -444,7 +459,7 @@ const COPY = {
     "adjustTarget": "Work to adjust",
     "allRemaining": "Not-yet-started work in this project",
     "noAdjustableTask": "Create a project and choose unfinished work first.",
-    "modelUnavailable": "The model is unavailable. Retry, or return and explicitly choose the sample demo.",
+    "modelUnavailable": "The model is unavailable. Please try again.",
     "modelNotConfigured": "No model API key is configured. Add a key, restart the app, then generate again.",
     "modelAuthFailed": "Model authentication failed. Check that the key is valid and has access to this model.",
     "modelRateLimited": "Model requests are limited. Check your available quota or retry later.",
@@ -454,6 +469,7 @@ const COPY = {
     "draftExpired": "This draft expired. Generate a new draft.",
     "saveFailed": "Save is not confirmed. Retry safely without creating a duplicate plan.",
     "syncFailed": "Could not read the latest plan. Check the connection and retry.",
+    "loadingPlans": "Loading saved plans…",
     "configFailed": "Routine synchronization failed. Retry; this action has not changed the saved plan.",
     "pendingStatus": "Pending",
     "activeStatus": "In progress",
@@ -478,7 +494,6 @@ const COPY = {
     "cyclesBeforeRecovery": "Cycles before a long break",
     "cycleHint": "Breaks use available time. Preview shows whether work moves to later times.",
     "mealSettings": "Meal periods (excluded from availability)",
-    "targetMinutes": "Target length per step (minutes)",
     "targetRange": "{min}–{max} minutes; {detail}",
     "selectedWork": "{count} items · {minutes} estimated minutes · {preserved} executed items protected",
     "beforeLabel": "Before",
@@ -493,6 +508,7 @@ const COPY = {
     "wholeTree": "View complete task tree",
     "changeTo": "Becomes",
     "totalSchedule": "Focus and break totals cover the whole schedule.",
+    "reviewStepTitles": "Check these steps for repeated actions or part numbers before confirming",
     "durationAdjustment": "This adjustment splits or combines work by duration. Review each next action; no model reinterpreted the task content.",
     "movedTasks": "Tasks rescheduled",
     "totalWorkMinutes": "Total focus time",
@@ -513,16 +529,18 @@ const COPY = {
 const PROJECT_COLORS = ["#5aa779", "#0f766e", "#d97706", "#7c3aed", "#e11d48", "#16a34a", "#0891b2", "#c026d3"];
 
 // Exported from SYA-UI's granularity.ts with the shared calendar bundle.
-const { GRAIN_CHOICES, CUSTOM_GRAIN_MIN, CUSTOM_GRAIN_MAX, grainFromSaved, grainMinutes, grainRequest, validCustomTarget } = window.SyaSchedulerGrain;
+const { GRAIN_PRESETS, grainLabel, GRAIN_CHOICES, CUSTOM_GRAIN_MIN, CUSTOM_GRAIN_MAX, grainFromSaved, grainMinutes, grainRequest, validCustomTarget } = window.SyaSchedulerGrain;
 const CYCLE_FIELDS = { focusMinutes: ["focus-minutes", 45], breakMinutes: ["break-minutes", 5], recoveryMinutes: ["recovery-minutes", 15], cyclesBeforeRecovery: ["cycles", 4] };
 
 const state = {
+  ready: false,
   projects: [],
   selectedProjectId: null,
   projectView: window.localStorage.getItem("focusflow.projectView") || "project",
   tree: null,
   ws: null,
   inflight: false,
+  customGrainMinutes: 45,
   planningModel: "",
   calendarView: "day",
   treeDisclosure: loadTreeDisclosure(),
@@ -531,6 +549,7 @@ const state = {
   treeDisclosurePromise: null,
   searchDisclosure: {},
   reordering: false,
+  openingTreeEditor: false,
   boardFocusId: null,
   focus: null,
   selectedMilestoneId: null,
@@ -566,7 +585,6 @@ const state = {
   committing: false,
   monitor: null,
   pendingStatus: new Set(),
-  customGrainMinutes: 45,
 };
 
 const toast = document.getElementById("toast");
@@ -594,6 +612,9 @@ function applyStaticCopy() {
   document.getElementById("lang-toggle").setAttribute("aria-label", t("language"));
   document.querySelectorAll("[data-i18n]").forEach((el) => {
     el.textContent = t(el.dataset.i18n);
+  });
+  document.querySelectorAll("[data-grain-label]").forEach((el) => {
+    el.textContent = grainLabel(GRAIN_PRESETS[el.dataset.grainLabel].value, state.locale);
   });
   document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
     el.placeholder = t(el.dataset.i18nPlaceholder);
@@ -838,7 +859,7 @@ async function pullSharedDesk() {
     }
     state.planningModel = config.llm?.model || "";
     state.rest = config.rest || "";
-    state.appliedGrainTarget = config.todayGrain?.date === ymd(startOfDay(new Date())) ? config.todayGrain.targetMinutes : null;
+    state.savedDayGrain = config.todayGrain || null;
     for (const [key, [, fallback]] of Object.entries(CYCLE_FIELDS)) state.cycle[key] = Number.isFinite(config[key]) ? config[key] : fallback;
     const start = minutesFromClock(config.workStart) ?? desk.periodStart;
     const end = minutesFromClock(config.workEnd) ?? desk.periodEnd;
@@ -862,8 +883,10 @@ async function pullSharedDesk() {
       window.localStorage.setItem("focusflow.workLog", JSON.stringify(desk.workLog));
     }
     loadSchedule();
+    return true;
   } catch (error) {
-    showSyncError(error.message || t("syncFailed"));
+    if (state.ready) showSyncError(error.message || t("syncFailed"));
+    return false;
   }
 }
 
@@ -1260,11 +1283,25 @@ function reorderButtons(node, siblings, horizontal = false) {
   }).join("")}</span>`;
 }
 
+function treeTitleButton(node) {
+  const name = taskTitle(node);
+  return `<button type="button" class="tree-title-edit" id="${treeId("edit", node.task_id)}" data-tree-edit="${escapeHtml(node.task_id)}" aria-label="${escapeHtml(t("editNode", { name }))}">${escapeHtml(name)}</button>`;
+}
+
+function treeBranchHeading(node, expanded, caption, count) {
+  const name = taskTitle(node);
+  return `<div class="tree-branch-heading">
+    <button class="tree-toggle" type="button" id="${treeId("toggle", node.task_id)}" data-tree-toggle="${escapeHtml(node.task_id)}" aria-label="${escapeHtml(t("toggleNode", { name }))}" aria-expanded="${expanded}" aria-controls="${treeId("children", node.task_id)}"><span class="tree-chevron" aria-hidden="true">›</span></button>
+    <div>${caption ? `<small>${escapeHtml(caption)}</small>` : ""}${treeTitleButton(node)}<span class="tree-count">${escapeHtml(count)}</span></div>
+  </div>`;
+}
+
 function treeLeaf(node, siblings) {
   const minutes = Math.round(Number(node.estimated_time || 0) * 60);
   return `<li class="tree-leaf ${nodeKind(node)}" data-tree-leaf-id="${escapeHtml(node.task_id)}">
     <div class="tree-leaf-label"><span>${escapeHtml(t("treeChecklist"))}</span>${reorderButtons(node, siblings)}</div>
     ${checklistRows(node)}
+    ${node.status === "DONE" ? `<button type="button" class="secondary" data-record-task="${escapeHtml(node.task_id)}">${escapeHtml(t("executionRecord"))}</button>` : ""}
     <div class="tree-leaf-meta">${escapeHtml(t("treeMinutes", { minutes }))}${node.deadline ? ` · ${escapeHtml(t("due", { date: node.deadline }))}` : ""}</div>
   </li>`;
 }
@@ -1276,12 +1313,11 @@ function treeTask(node, siblings, inheritedMatch) {
   const visible = children.filter(child => showAll || matchesTree(child));
   return `<section class="tree-task ${nodeKind(node)}" data-tree-task-id="${escapeHtml(node.task_id)}">
     <div class="tree-task-head">
-      <button class="tree-toggle" type="button" id="${treeId("toggle", node.task_id)}" data-tree-toggle="${escapeHtml(node.task_id)}" aria-expanded="${expanded}" aria-controls="${treeId("children", node.task_id)}">
-        <span class="tree-chevron" aria-hidden="true">›</span><span><small>${escapeHtml(t("treeTask"))}</small><strong>${escapeHtml(taskTitle(node))}</strong><span class="tree-count">${escapeHtml(treeProgress(node))}</span></span>
-      </button>${reorderButtons(node, siblings)}
+      ${treeBranchHeading(node, expanded, t("treeTask"), treeProgress(node))}${reorderButtons(node, siblings)}
     </div>
     <div id="${treeId("children", node.task_id)}" ${expanded ? "" : "hidden"}>
       ${taskDescription(node) ? `<p class="tree-description">${escapeHtml(taskDescription(node))}</p>` : ""}
+      ${children.some(child => !draftNodeLocked(child)) ? `<button type="button" class="secondary" data-replan-subtask="${escapeHtml(node.task_id)}">${escapeHtml(t("replanSubtask"))}</button>` : ""}
       <ul class="tree-checklist">${visible.map(child => treeLeaf(child, children)).join("")}</ul>
     </div>
   </section>`;
@@ -1290,6 +1326,7 @@ function treeTask(node, siblings, inheritedMatch) {
 function renderTaskTree() {
   const board = document.getElementById("board");
   board.className = "task-tree-board";
+  document.getElementById("tree-add-stage").hidden = !state.tree;
   const stages = state.tree?.children || [];
   const projectMatches = state.tree && matchesSearch(state.tree);
   const visible = stages.filter(stage => projectMatches || matchesTree(stage));
@@ -1302,9 +1339,7 @@ function renderTaskTree() {
     return `<article class="tree-stage ${nodeKind(stage)}" data-tree-stage-id="${escapeHtml(stage.task_id)}">
       <div class="tree-stage-header">
         <div class="tree-stage-kicker"><span>${escapeHtml(t("treeStage", { number }))}</span>${reorderButtons(stage, stages, true)}</div>
-        <button class="tree-toggle" type="button" id="${treeId("toggle", stage.task_id)}" data-tree-toggle="${escapeHtml(stage.task_id)}" aria-expanded="${expanded}" aria-controls="${treeId("children", stage.task_id)}">
-          <span class="tree-chevron" aria-hidden="true">›</span><span><strong>${escapeHtml(taskTitle(stage))}</strong><span class="tree-count">${escapeHtml(t("treeTaskCount", { count: children.length }))} · ${escapeHtml(treeProgress(stage))}</span></span>
-        </button>
+        ${treeBranchHeading(stage, expanded, "", `${t("treeTaskCount", { count: children.length })} · ${treeProgress(stage)}`)}
       </div>
       <div class="tree-stage-children" id="${treeId("children", stage.task_id)}" ${expanded ? "" : "hidden"}>
         ${tasks.map(node => treeTask(node, children, showAll)).join("")}
@@ -1475,12 +1510,12 @@ async function fetchTree(showErrors = false, preferredId = null) {
     ingestProjects(payload.projects, preferredId || state.selectedProjectId);
     renderAll();
     showSyncError("");
-    maybePromptDayGrain();
+    if (state.ready) maybePromptDayGrain();
     ensureLocaleCopy();
     return true;
   } catch (error) {
     if (token !== state.loadToken) return null;
-    showSyncError(t("syncFailed"));
+    if (state.ready) showSyncError(t("syncFailed"));
     if (showErrors) showToast(readableError(error));
     return false;
   }
@@ -1488,7 +1523,8 @@ async function fetchTree(showErrors = false, preferredId = null) {
 
 async function initializePlan(event) {
   event.preventDefault();
-  if (state.inflight) return;
+  if (!state.ready || state.inflight) return;
+  if (!state.hasSharedRoutine) return openEntryRoutine();
   const goal = document.getElementById("goal").value.trim();
   const persona = document.getElementById("persona").value;
   const amount = Number(document.getElementById("deadline-amount").value);
@@ -1501,7 +1537,7 @@ async function initializePlan(event) {
     path: "/api/scheduler/plans/preview", kind: "plan", deadline: { amount, unit },
     body: { goal, persona, deadline_days: deadlineDays, projectId, timezone: timezone(),
       granularity: { micro: "finer", balanced: "standard", macro: "coarser" }[persona],
-      availability: sharedDeskBody(), allowSample: document.getElementById("plan-source").value === "sample" },
+      availability: sharedDeskBody() },
   });
 }
 
@@ -1531,10 +1567,9 @@ async function generateDraft(request) {
   document.getElementById("generation-retry").hidden = true;
   const progress = document.getElementById("generation-progress");
   const model = document.getElementById("generation-model");
-  const isModelPlan = request.kind === "plan" && !request.body.allowSample;
-  model.textContent = isModelPlan ? state.planningModel : "";
+  model.textContent = request.kind === "plan" ? state.planningModel : "";
   model.hidden = !model.textContent;
-  const work = { routine: "generationRoutine", granularity: "generationGrain", plan: isModelPlan ? "generationPlan" : "generationSample" };
+  const work = { routine: "generationRoutine", granularity: "generationGrain", plan: "generationPlan" };
   document.getElementById("generation-work").textContent = t(work[request.kind]);
   progress.hidden = false;
   setGenerationStep(1);
@@ -1599,6 +1634,188 @@ function draftTreeHtml(node, depth = 0) {
   return `<li><details ${depth < 2 ? "open" : ""}><summary>${content}</summary><ul class="draft-tree">${node.children.map((child) => draftTreeHtml(child, depth + 1)).join("")}</ul></details></li>`;
 }
 
+// Edit the saved project at a known revision. A server draft is created on preview.
+async function openTreeEditor(taskId, addStage = false) {
+  const projectId = state.selectedProjectId;
+  if (!projectId || state.openingTreeEditor || state.draft || state.inflight || state.reordering || state.pendingStatus.size) return;
+  state.openingTreeEditor = true;
+  try {
+    await saveTreeDisclosure();
+    const { projects } = await requestJson("/api/v1/projects");
+    if (state.selectedProjectId !== projectId || state.draft || state.inflight) return;
+    const project = projects.find(item => item.tree.task_id === projectId);
+    if (!project || !walkNodes(project.tree).some(node => node.task_id === taskId)) {
+      await fetchTree(true);
+      showToast(t("staleDraft"));
+      return;
+    }
+    const context = { kind: "plan", path: "/api/scheduler/plans/preview", treeEdit: true,
+      body: { projectId, goal: project.goal, persona: project.persona } };
+    state.draft = { tree: project.tree, baseRevision: project.revision, context };
+    showDraft();
+    await toggleDraftEditor();
+    const row = document.querySelector(`#draft-content [data-edit-id="${CSS.escape(taskId)}"]`);
+    if (addStage) row?.querySelector(":scope > .draft-edit-row [data-edit-action='add']")?.click();
+    else {
+      const input = row?.querySelector("[data-edit-field='title']");
+      row?.scrollIntoView({ block: "nearest" });
+      if (input && !input.disabled) { input.focus(); input.select(); }
+    }
+  } catch (error) {
+    showToast(readableError(error));
+  } finally {
+    state.openingTreeEditor = false;
+  }
+}
+
+function draftNodeLocked(node) {
+  return ["DONE", "SKIPPED", "IN_PROGRESS"].includes(node.status) || Number(node.actual_time) > 0;
+}
+
+function draftEditorRow(node, depth = 0, parentLocked = false) {
+  const levels = t("draftLevels");
+  const locked = parentLocked || draftNodeLocked(node);
+  const readOnly = locked ? " disabled" : "";
+  const canRemove = depth > 0 && !locked && !walkNodes(node).some(draftNodeLocked);
+  const title = escapeHtml(taskTitle(node));
+  const name = escapeHtml(levels[depth]);
+  const add = depth < 3 && !locked
+    ? `<button type="button" data-edit-action="add">${escapeHtml(t("addDraftLevel", { level: levels[depth + 1] }))}</button>` : "";
+  const remove = canRemove
+    ? `<button type="button" data-edit-action="remove" aria-label="${escapeHtml(t("removeDraftNode"))} · ${title}">${escapeHtml(t("removeDraftNode"))}</button>` : "";
+  const minutes = depth === 3
+    ? `<label class="draft-duration"><input data-edit-field="minutes" type="number" required min="1" max="1440" step="1" aria-label="${escapeHtml(t("draftDuration"))}" value="${node.estimated_time ? Math.round(node.estimated_time * 60) : ""}"${readOnly}> min</label>` : "";
+  return `<li data-edit-id="${escapeHtml(node.task_id)}" data-depth="${depth}"><div class="draft-edit-row">
+    <label class="draft-edit-title"><span>${name}</span><input type="text" data-edit-field="title" value="${title}" required${readOnly}></label>
+    ${minutes}${add}${remove}</div>
+    ${depth < 3 ? `<ul>${node.children.map(child => draftEditorRow(child, depth + 1, locked)).join("")}</ul>` : ""}</li>`;
+}
+
+function newDraftNode(depth, parentId) {
+  const taskId = crypto.randomUUID();
+  return { task_id: taskId, parent_id: parentId, title: t("newDraftNodes")[depth], status: "PENDING",
+    estimated_time: grainMinutes(currentDayGrain(), state.savedDayGrain?.targetMinutes ?? 45) / 60,
+    children: depth < 3 ? [newDraftNode(depth + 1, taskId)] : [] };
+}
+
+function editDraftTree(event) {
+  const editor = state.draft?.editor;
+  const target = event.target.closest("[data-edit-field], [data-edit-action]");
+  if (!editor || !target || target.disabled || state.committing || editor.busy) return;
+  const row = target.closest("[data-edit-id]");
+  const nodes = new Map(walkNodes(editor.tree).map(n => [n.task_id, n]));
+  const node = nodes.get(row.dataset.editId);
+  const field = target.dataset.editField;
+  let parent = nodes.get(node.parent_id);
+  if (event.type === "input" && field) {
+    editor.dirty = true;
+    if (field === "title") {
+      node.title = target.value;
+      target.setCustomValidity(target.value.trim() ? "" : t("draftNameRequired"));
+      return;
+    }
+    node.estimated_time = Number(target.value) / 60;
+  } else if (event.type === "click" && target.dataset.editAction) {
+    editor.dirty = true;
+    if (target.dataset.editAction === "add") {
+      const depth = Number(row.dataset.depth) + 1;
+      const added = newDraftNode(depth, node.task_id);
+      node.children.push(added);
+      const list = row.querySelector(":scope > ul");
+      list.insertAdjacentHTML("beforeend", draftEditorRow(added, depth));
+      const input = list.lastElementChild.querySelector("input");
+      input.focus(); input.select();
+      parent = node;
+    } else {
+      parent.children = parent.children.filter(child => child !== node);
+      const parentRow = row.parentElement.closest("[data-edit-id]");
+      row.remove();
+      parentRow.querySelector("input").focus();
+    }
+  } else return;
+  // Calendar work blocks use leaf estimates. Keep summaries on the changed path in sync.
+  while (parent) {
+    parent.estimated_time = parent.children.reduce((hours, child) => hours + child.estimated_time, 0);
+    parent = nodes.get(parent.parent_id);
+  }
+}
+
+async function toggleDraftEditor() {
+  const draft = state.draft;
+  if (!draft || draft.context.kind !== "plan" || state.committing || draft.editor?.busy) return false;
+  const button = document.getElementById("draft-edit");
+  const content = document.getElementById("draft-content");
+  const error = document.getElementById("draft-error");
+  error.hidden = true;
+  if (!draft.editor) {
+    draft.editor = { tree: structuredClone(draft.tree), dirty: false, busy: false };
+    document.getElementById("draft-dialog").classList.add("editing-draft");
+    if (draft.context.treeEdit) {
+      document.getElementById("draft-intro").textContent = t("treeEditorHint");
+      const cancel = document.getElementById("draft-cancel");
+      cancel.before(button);
+      cancel.hidden = true;
+      button.focus();
+    }
+    content.innerHTML = `<ul class="draft-editor">${draftEditorRow(draft.editor.tree)}</ul>`;
+    button.setAttribute("aria-pressed", "true");
+    button.textContent = t("finishDraftEdit");
+    return false;
+  }
+  const invalid = content.querySelector("input:invalid");
+  if (invalid) { invalid.reportValidity(); return false; }
+  const empty = Array.from(content.querySelectorAll("[data-depth]:not([data-depth='3'])")).find(
+    row => !row.querySelector(":scope > ul > li"));
+  if (empty) {
+    error.textContent = t("emptyDraftBranch", { name: empty.querySelector("input").value,
+      level: t("draftLevels")[Number(empty.dataset.depth) + 1] });
+    error.hidden = false;
+    empty.querySelector("[data-edit-action='add']")?.focus();
+    return false;
+  }
+  const editor = draft.editor;
+  if (!editor.dirty && !draft.draftId) {
+    await discardDraft(false);
+    return false;
+  }
+  if (editor.dirty) {
+    const commit = document.getElementById("draft-commit");
+    editor.busy = true;
+    content.inert = true;
+    button.disabled = commit.disabled = true;
+    button.textContent = t("updatingDraft");
+    try {
+      const goal = editor.tree.title === draft.tree.title ? draft.context.body.goal : editor.tree.title;
+      const body = { ...draft.context.body, goal, tree: editor.tree, expectedRevision: draft.baseRevision };
+      const next = await requestJson(draft.context.path, { method: "POST", body: JSON.stringify(body) });
+      if (state.draft !== draft) {
+        await requestJson(`/api/scheduler/plans/${encodeURIComponent(next.draftId)}`, { method: "DELETE" }).catch(() => {});
+        return false;
+      }
+      state.draft = { ...next, requestId: crypto.randomUUID(), context: { ...draft.context, body: { ...draft.context.body, goal } } };
+      if (draft.draftId) void requestJson(`/api/scheduler/plans/${encodeURIComponent(draft.draftId)}`, { method: "DELETE" }).catch(() => {});
+    } catch (cause) {
+      if (state.draft === draft) {
+        error.textContent = readableError(cause);
+        error.hidden = false;
+        document.getElementById("draft-regenerate").hidden = cause.code !== "STALE_DRAFT";
+      }
+      return false;
+    } finally {
+      editor.busy = false;
+      if (state.draft === draft) {
+        content.inert = false;
+        button.disabled = commit.disabled = false;
+        button.textContent = t("finishDraftEdit");
+      }
+    }
+  }
+  delete draft.editor;
+  showDraft();
+  button.focus();
+  return true;
+}
+
 function impactMetric(label, value) {
   return `<div class="impact-metric"><small>${escapeHtml(label)}</small><strong>${escapeHtml(value)}</strong></div>`;
 }
@@ -1616,7 +1833,7 @@ function draftImpactHtml(draft) {
   const summary = draft.changeSummary;
   if (!summary) return "";
   if (draft.context.kind === "granularity") {
-    return `<div class="impact-metrics">${impactMetric(t("checklistCount"), `${summary.beforeCount} → ${summary.afterCount}`)}${impactMetric(t("estimateMinutes"), `${summary.beforeMinutes} → ${summary.afterMinutes}`)}${impactMetric(t("protectedCount"), summary.preservedCount)}</div><p class="impact-note">${escapeHtml(t("targetStep"))} · ${escapeHtml(t("minuteValue", { minutes: summary.targetMinutes }))}</p>`;
+    return `<div class="impact-metrics">${impactMetric(t("checklistCount"), `${summary.beforeCount} → ${summary.afterCount}`)}${impactMetric(t("estimateMinutes"), `${summary.beforeMinutes} → ${summary.afterMinutes}`)}${impactMetric(t("protectedCount"), summary.preservedCount)}</div><p class="impact-note">${escapeHtml(t("targetStep"))} · ${escapeHtml(grainLabel(summary.targetMinutes, state.locale, draft.context.grain === "custom"))}</p>`;
   }
   if (draft.context.kind === "routine") {
     return `<div class="before-after"><div><h3>${escapeHtml(t("beforeLabel"))}</h3>${routineDescription(draft.beforeRoutine)}</div><div><h3>${escapeHtml(t("afterLabel"))}</h3>${routineDescription(draft.suggestion || draft.context.body)}</div></div><div class="impact-metrics">${impactMetric(t("movedTasks"), summary.movedCount ?? 0)}${impactMetric(t("totalWorkMinutes"), t("minuteValue", { minutes: summary.workMinutes ?? 0 }))}${impactMetric(t("totalBreakMinutes"), t("minuteValue", { minutes: summary.breakMinutes ?? 0 }))}</div><p class="impact-note">${escapeHtml(t("totalSchedule"))} ${summary.availableMinutesPerDay != null ? escapeHtml(t("availableWindow", { minutes: summary.availableMinutesPerDay })) : ""}${summary.overflowCount ? ` · ${escapeHtml(t("overflowTasks", { count: summary.overflowCount }))}` : ""}</p>`;
@@ -1628,7 +1845,18 @@ function showDraft() {
   const draft = state.draft;
   if (!draft) return;
   const kind = draft.context.kind;
-  document.getElementById("draft-title").textContent = t(kind === "routine" ? "routineDraftTitle" : kind === "granularity" ? "grainDraftTitle" : "draftTitle");
+  const edit = document.getElementById("draft-edit");
+  document.querySelector("#draft-dialog .draft-heading").append(edit);
+  document.getElementById("draft-cancel").hidden = false;
+  edit.hidden = kind !== "plan" || !draft.tree;
+  edit.disabled = false;
+  edit.setAttribute("aria-pressed", "false");
+  edit.textContent = t("editDraft");
+  document.getElementById("draft-content").inert = false;
+  document.getElementById("draft-dialog").classList.remove("editing-draft");
+  document.getElementById("draft-intro").textContent = t("draftIntro");
+  document.getElementById("draft-regenerate").textContent = t(draft.context.treeEdit ? "reloadTree" : "regenerate");
+  document.getElementById("draft-title").textContent = t(draft.context.treeEdit ? "editTree" : kind === "routine" ? "routineDraftTitle" : kind === "granularity" ? "grainDraftTitle" : "draftTitle");
   const chips = [];
   if (draft.generationMode === "sample") chips.push(t("sampleBadge"));
   if (draft.tree) chips.push(t("draftTasks", { count: collectLeaves(draft.tree).length }));
@@ -1636,7 +1864,12 @@ function showDraft() {
   if (draft.affectedTasks) chips.push(t("adjustedTasks", { count: draft.affectedTasks.length }));
   document.getElementById("draft-summary").innerHTML = chips.map((chip) => `<span class="chip">${escapeHtml(chip)}</span>`).join("");
   document.getElementById("draft-impact").innerHTML = draftImpactHtml(draft);
-  const warnings = (draft.warnings || []).map((message) => message.startsWith("Duration-based adjustment only;") ? t("durationAdjustment") : message);
+  const reviewPrefix = "Check these step titles before confirming: ";
+  const warnings = (draft.warnings || []).map((message) => {
+    if (message.startsWith(reviewPrefix)) return t("reviewStepTitles") + " · " + message.slice(reviewPrefix.length);
+    if (message.startsWith("Duration-based adjustment only;")) return t("durationAdjustment");
+    return message;
+  });
   if (kind === "granularity" || draft.context.body.projectId) warnings.unshift(t("preservedDone"));
   if (draft.canCommit === false) warnings.unshift(t("noDraftChange"));
   const warning = document.getElementById("draft-warnings");
@@ -1654,6 +1887,20 @@ function showDraft() {
   } else if (draft.tree) content += `<ul class="draft-tree">${draftTreeHtml(draft.tree)}</ul>`;
   const slots = draft.proposedSlots || [];
   const titles = new Map(walkNodes(draft.tree).map((node) => [node.task_id, taskTitle(node)]));
+  const next = draft.executionOrder?.[0];
+  if (next && titles.has(next)) {
+    const node = walkNodes(draft.tree).find(item => item.task_id === next);
+    content += `<p><strong>${escapeHtml(t("nextAction"))}</strong> · ${escapeHtml(titles.get(next))} · ${Math.round(node.estimated_time * 60)} min</p>`;
+    if (node.expected_output) content += `<p>${escapeHtml(node.expected_output)}</p>`;
+  }
+  const review = draft.evaluation;
+  if (review) {
+    const scores = new Map();
+    for (const row of review.candidates) {
+      if (!scores.has(row.candidate) || scores.get(row.candidate).score < row.score) scores.set(row.candidate, row);
+    }
+    content += `<details><summary>${escapeHtml(t("evaluation"))} · ${escapeHtml(t("selectedPlan", {id: review.selectedCandidate, score: review.selectedScore}))}</summary><ul>${Array.from(scores.values(), row => `<li>${escapeHtml(t("planScore", {id: row.candidate, score: row.score}))}${row.issues.length ? `<ul>${row.issues.slice(0,6).map(issue => `<li>${escapeHtml(issue.title || titles.get(issue.nodeId) || issue.nodeId)} · ${escapeHtml(issue.reason)}</li>`).join("")}</ul>` : ""}</li>`).join("")}</ul></details>`;
+  }
   content += `<details><summary>${escapeHtml(t("slotsTitle"))}</summary><div class="draft-slots">${slots.slice(0, 80).map((slot) => `<div>${escapeHtml(slot.date || String(slot.startTime || "").slice(0, 10))} ${escapeHtml(slot.start || String(slot.startTime || "").slice(11, 16))}–${escapeHtml(slot.end || String(slot.endTime || "").slice(11, 16))} · ${escapeHtml(slot.kind === "recovery" ? t("longBreak") : slot.kind === "break" ? t("shortBreak") : titles.get(slot.taskId) || slot.title || slot.taskId)}</div>`).join("") || escapeHtml(t("emptySlots"))}${slots.length > 80 ? `<p>${escapeHtml(t("moreSlots", { count: slots.length - 80 }))}</p>` : ""}</div></details>`;
   document.getElementById("draft-content").innerHTML = content;
   document.getElementById("draft-error").hidden = true;
@@ -1670,7 +1917,7 @@ async function discardDraft(announce = true) {
   const draft = state.draft;
   state.draft = null;
   document.getElementById("draft-dialog").close();
-  if (draft) {
+  if (draft?.draftId) {
     try { await requestJson(`/api/scheduler/plans/${encodeURIComponent(draft.draftId)}`, { method: "DELETE" }); }
     catch { /* An uncommitted draft never changes the saved plan. */ }
   }
@@ -1678,6 +1925,7 @@ async function discardDraft(announce = true) {
 }
 
 async function commitDraft() {
+  if (state.draft?.editor && !await toggleDraftEditor()) return;
   const draft = state.draft;
   if (!draft || draft.canCommit === false || state.committing) return;
   state.committing = true;
@@ -1704,12 +1952,14 @@ async function commitDraft() {
     if (draft.context.kind === "granularity") state.monitor = null;
     state.draft = null;
     document.getElementById("draft-dialog").close();
-    [modal, scheduleModal, document.getElementById("grain-modal"), document.getElementById("focus-modal"), document.getElementById("grain-suggest-modal")].forEach((element) => element.classList.remove("open"));
+    if (!draft.context.entry) modal.classList.remove("open");
+    [scheduleModal, document.getElementById("grain-modal"), document.getElementById("focus-modal"), document.getElementById("grain-suggest-modal")].forEach((element) => element.classList.remove("open"));
     showToast(t("draftConfirmed"));
     await pullSharedDesk();
     if (draft.context.kind === "plan" && result.tree?.task_id) setProjectView(result.tree.task_id);
     await fetchTree(true, result.tree?.task_id || state.selectedProjectId);
-    if (draft.context.entry && state.monitor) openDayGrain();
+    if (draft.context.entry && modal.classList.contains("open")) document.getElementById("goal").focus();
+    else if (draft.context.entry && state.monitor) openDayGrain();
   } catch (error) {
     const expired = ["STALE_DRAFT", "DRAFT_EXPIRED", "DRAFT_CANCELLED"].includes(error.code);
     const alert = document.getElementById("draft-error");
@@ -1777,7 +2027,7 @@ function connectWebSocket() {
   socket.addEventListener("message", (rawEvent) => {
     const payload = JSON.parse(rawEvent.data);
     if (["NEW_TASK", "TREE_MUTATED", "TASK_STATUS_UPDATED"].includes(payload.event_type)) {
-      fetchTree(false);
+      refreshFromHost();
     }
   });
   state.ws = socket;
@@ -1803,6 +2053,7 @@ function positionProjectPicker() {
   projectPicker.style.top = `${upwards ? Math.max(12, rect.top - Math.min(projectPicker.scrollHeight || 320, height) - 6) : rect.bottom + 6}px`;
 }
 function openProjectPicker() {
+  if (!state.ready) return;
   clearTimeout(pickerCloseTimer);
   positionProjectPicker();
   projectPicker.showPopover();
@@ -1873,15 +2124,19 @@ document.getElementById("revise-current").addEventListener("click", () => {
   if (!state.selectedProjectId) return;
   openPlanModal("revise", state.selectedProjectId);
 });
-document.getElementById("cancel-modal").addEventListener("click", () => modal.classList.remove("open"));
+function closePlanForm() {
+  modal.classList.remove("open");
+  if (state.ready && !state.hasSharedRoutine) openEntryRoutine();
+}
+document.getElementById("cancel-modal").addEventListener("click", closePlanForm);
 modal.addEventListener("click", (event) => {
-  if (event.target === modal) modal.classList.remove("open");
+  if (event.target === modal) closePlanForm();
 });
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
     if (document.getElementById("draft-dialog").open) return;
     if (document.getElementById("decompose-overlay").classList.contains("open")) { cancelGeneration(); return; }
-    modal.classList.remove("open");
+    if (!entryModal.classList.contains("open") && modal.classList.contains("open")) closePlanForm();
     scheduleModal.classList.remove("open");
     if (document.getElementById("focus-modal").classList.contains("open")) dismissFocusSuggestion();
     if (document.getElementById("grain-suggest-modal").classList.contains("open")) dismissDayGrainSuggestion();
@@ -2140,25 +2395,22 @@ function noteActualWork(taskId, status) {
 }
 function currentDayGrain() {
   const today = ymd(startOfDay(new Date()));
+  if (state.savedDayGrain?.date === today) {
+    return grainFromSaved(state.savedDayGrain.level, state.savedDayGrain.targetMinutes);
+  }
   try {
     const parsed = JSON.parse(window.localStorage.getItem("focusflow.dayGrain") || "{}");
-    if (GRAIN_CHOICES.includes(parsed[today])) return grainFromSaved(parsed[today], state.appliedGrainTarget ?? undefined);
+    if (parsed[today] === "custom" || GRAIN_CHOICES.includes(parsed[today])) return grainFromSaved(parsed[today]);
   } catch {
     // Keep the steady span when the saved value cannot be read.
   }
   return "steady";
 }
-function grainName(grain) {
-  if (grain === "custom") return t("grainCustom");
-  if (grain === "fine") return t("grainFineName");
-  if (grain === "wide") return t("grainWideName");
-  return t("grainSteadyName");
-}
 function renderDayGrainButton() {
   const button = document.getElementById("open-day-grain");
   const grain = currentDayGrain();
-  const minutes = grainMinutes(grain, state.appliedGrainTarget ?? 45);
-  const label = `${t("dayGrain")} · ${grainName(grain)} ${minutes}m`;
+  const minutes = grainMinutes(grain, state.savedDayGrain?.targetMinutes ?? 45);
+  const label = `${t("dayGrain")} · ${grainLabel(minutes, state.locale, grain === "custom")}`;
   button.textContent = label;
   button.setAttribute("aria-label", label);
 }
@@ -2168,7 +2420,7 @@ function checklistRows(node) {
   const statuses = { PENDING: "pendingStatus", IN_PROGRESS: "activeStatus", DONE: "doneStatus", BLOCKED: "blockedStatus", SKIPPED: "skippedStatus" };
   return `<div class="check-row${node.status === "DONE" ? " done" : ""}">
     <input type="checkbox" id="${treeId("check", node.task_id)}" aria-label="${escapeHtml(title)}" data-task-id="${escapeHtml(node.task_id)}" ${node.status === "DONE" ? "checked" : ""} ${state.pendingStatus.has(node.task_id) ? "disabled" : ""} />
-    <span>${escapeHtml(title)}</span>
+    ${treeTitleButton(node)}
     <select class="task-status" id="${treeId("status", node.task_id)}" data-status-task-id="${escapeHtml(node.task_id)}" aria-label="${escapeHtml(t("statusFor", { title }))}" ${state.pendingStatus.has(node.task_id) ? "disabled" : ""}>
       ${Object.entries(statuses).map(([value, key]) => `<option value="${value}" ${node.status === value ? "selected" : ""}>${escapeHtml(t(key))}</option>`).join("")}
     </select>
@@ -2217,13 +2469,13 @@ function assessToday() {
   return null;
 }
 function paintDayGrainSuggestion(suggestion) {
-  document.getElementById("grain-suggest-title").textContent = t(suggestion.direction === "wide" ? "grainSuggestWideTitle" : "grainSuggestFineTitle");
+  document.getElementById("grain-suggest-title").textContent = t("grainSuggestTitle", { grain: grainLabel(GRAIN_PRESETS[suggestion.direction].value, state.locale) });
   const key = suggestion.reason === "flow"
     ? "grainSuggestFlow"
     : suggestion.reason === "overrun"
       ? "grainSuggestOverrun"
       : "grainSuggestOverdue";
-  document.getElementById("grain-suggest-copy").textContent = t(key, { count: suggestion.count });
+  document.getElementById("grain-suggest-copy").textContent = t(key, { count: suggestion.count, minutes: GRAIN_PRESETS[suggestion.direction].value });
   document.getElementById("grain-suggest-note").textContent = t("dayGrainNote");
   document.getElementById("grain-suggest-keep").textContent = t("grainSuggestKeep");
   document.getElementById("grain-suggest-apply").textContent = t("grainSuggestApply");
@@ -2278,7 +2530,8 @@ function paintGrainChoices(grain, resetTarget = true) {
   input.min = String(CUSTOM_GRAIN_MIN);
   input.max = String(CUSTOM_GRAIN_MAX);
   if (resetTarget) input.value = Number.isNaN(state.customGrainMinutes) ? "" : String(state.customGrainMinutes);
-  document.getElementById("grain-detail").textContent = grain === "custom" ? t("grainCustomDetail") : t("grainPresetDetail", { minutes: grainMinutes(grain, state.customGrainMinutes) });
+  const detail = { fine: "grainFineDetail", steady: "grainSteadyDetail", wide: "grainWideDetail", custom: "grainCustomDetail" };
+  document.getElementById("grain-detail").textContent = t(detail[grain]);
   updateGrainSelection();
 }
 function updateGrainSelection() {
@@ -2294,7 +2547,7 @@ function updateGrainSelection() {
 
 function openDayGrain() {
   if (!state.projects.length) return showToast(t("noAdjustableTask"));
-  if (currentDayGrain() === "custom" && validCustomTarget(state.appliedGrainTarget)) state.customGrainMinutes = state.appliedGrainTarget;
+  if (currentDayGrain() === "custom" && validCustomTarget(state.savedDayGrain?.targetMinutes)) state.customGrainMinutes = state.savedDayGrain.targetMinutes;
   paintGrainChoices(currentDayGrain());
   const options = state.projects.flatMap((project) => {
     const unfinished = walkNodes(project.tree).filter((node) => node.task_id !== project.tree.task_id && (node.task_id === state.monitor?.taskId || collectLeaves(node).some((leaf) => !["DONE", "SKIPPED", "IN_PROGRESS"].includes(leaf.status))));
@@ -2384,8 +2637,8 @@ document.addEventListener("keydown", (event) => {
   if (document.getElementById("draft-dialog").open) return;
   const overlay = document.getElementById("decompose-overlay");
   if (overlay.classList.contains("open")) { trapDialogTab(event, overlay); return; }
+  if (entryModal.classList.contains("open")) { trapDialogTab(event, entryModal); return; }
   trapDialogTab(event, modal);
-  trapDialogTab(event, entryModal);
   trapDialogTab(event, scheduleModal);
   trapDialogTab(event, document.getElementById("focus-modal"));
   trapDialogTab(event, document.getElementById("grain-modal"));
@@ -2428,13 +2681,89 @@ document.getElementById("generation-cancel").addEventListener("click", cancelGen
 document.getElementById("generation-retry").addEventListener("click", () => {
   if (state.previewRequest) void generateDraft(state.previewRequest);
 });
+let loadedNotes;
+const notesDialog = document.getElementById("notes-dialog");
+function renderNoteOptions(group, rows, label) {
+      document.getElementById(group + "-notes").innerHTML = rows.length ? `<strong>${escapeHtml(t(label))}</strong>` +
+        rows.map((row, index) => `<label><input type="checkbox" data-note-group="${group}" value="${index}" ${group === "confirmed" ? "checked" : ""}> ${escapeHtml(row.text)} ${row.preferredStart ? escapeHtml(row.preferredStart) : ""}${row.evidenceIds ? " · " + escapeHtml(t("noteEvidence", {count: row.evidenceIds.length})) : ""}</label>`).join("") : "";
+}
+document.getElementById("derive-notes").addEventListener("click", async event => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    const result = await requestJson("/api/scheduler/memory/notes/suggest", {method: "POST", body: "{}"});
+    if (!notesDialog.open) return;
+    if (result.revision !== loadedNotes.revision) throw new Error(t("reloadTree"));
+    loadedNotes.suggestions = result.suggestions;
+    renderNoteOptions("suggested", result.suggestions, "suggestedNotes");
+    if (!result.suggestions.length) document.getElementById("suggested-notes").textContent = t("noEvidence");
+  } catch (error) {
+    const message = document.getElementById("notes-error");
+    message.textContent = readableError(error); message.hidden = false;
+  } finally { button.disabled = false; }
+});
+document.getElementById("record-cancel").onclick = () => document.getElementById("execution-record").close();
+document.getElementById("record-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const dialog = document.getElementById("execution-record");
+  const field = document.getElementById("record-minutes");
+  const patch = { actualOutcome: document.getElementById("record-outcome").value.trim() };
+  patch.actualMinutes = field.value === "" ? null : field.valueAsNumber;
+  const button = event.currentTarget.querySelector('button[type="submit"]');
+  button.disabled = true;
+  try {
+    await requestJson(`/api/scheduler/tasks/${encodeURIComponent(dialog.dataset.task)}`, {
+      method: "PUT", body: JSON.stringify(patch),
+    });
+    dialog.close();
+    await fetchTree(true);
+    showToast(t("stepSaved"));
+  } catch (error) { showToast(readableError(error)); }
+  finally { button.disabled = false; }
+});
+document.getElementById("open-notes").addEventListener("click", async () => {
+  try {
+    loadedNotes = await requestJson("/api/scheduler/memory/notes");
+    const form = document.getElementById("notes-form");
+    form.reset();
+    document.getElementById("notes-error").hidden = true;
+    renderNoteOptions("confirmed", loadedNotes.notes, "confirmedNotes");
+    renderNoteOptions("suggested", loadedNotes.suggestions, "suggestedNotes");
+    notesDialog.showModal();
+  } catch (error) { showToast(readableError(error)); }
+});
+document.getElementById("notes-cancel").onclick = () => notesDialog.close();
+document.getElementById("notes-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const submit = event.submitter;
+  const notes = [...notesDialog.querySelectorAll("input[data-note-group]:checked")].map(input => {
+    const group = input.dataset.noteGroup === "confirmed" ? loadedNotes.notes : loadedNotes.suggestions;
+    return group[Number(input.value)];
+  });
+  const text = document.getElementById("note-text").value.trim();
+  if (text) notes.push({text, activity: document.getElementById("note-scope").value,
+                        preferredStart: document.getElementById("note-time").value || null});
+  try {
+    submit.disabled = true;
+    await requestJson("/api/scheduler/memory/notes", {method: "PUT", body: JSON.stringify({expectedRevision: loadedNotes.revision, notes})});
+    notesDialog.close();
+  } catch (error) {
+    const message = document.getElementById("notes-error");
+    message.textContent = readableError(error); message.hidden = false;
+  } finally { submit.disabled = false; }
+});
+
+document.getElementById("draft-edit").addEventListener("click", toggleDraftEditor);
+for (const event of ["input", "click"]) document.getElementById("draft-content").addEventListener(event, editDraftTree);
 document.getElementById("draft-commit").addEventListener("click", commitDraft);
 document.getElementById("draft-cancel").addEventListener("click", () => void discardDraft());
 document.getElementById("draft-dialog").addEventListener("cancel", (event) => { event.preventDefault(); void discardDraft(); });
 document.getElementById("draft-regenerate").addEventListener("click", async () => {
   const request = state.draft?.context;
   await discardDraft(false);
-  if (request) await generateDraft(request);
+  if (request?.treeEdit) {
+    await openTreeEditor(request.body.projectId);
+  } else if (request) await generateDraft(request);
 });
 
 document.getElementById("calendar-panel").addEventListener("toggle", event => {
@@ -2459,7 +2788,30 @@ document.getElementById("tree-collapse-all").addEventListener("click", () => {
   setTreeExpanded(walkNodes(state.tree).filter(node => node.children?.length).map(node => node.task_id), false);
   renderBoard();
 });
+document.getElementById("tree-add-stage").addEventListener("click", () => void openTreeEditor(state.selectedProjectId, true));
 document.getElementById("board").addEventListener("click", (event) => {
+  const record = event.target.closest("[data-record-task]");
+  if (record) {
+    const node = walkNodes(state.tree).find(item => item.task_id === record.dataset.recordTask);
+    const dialog = document.getElementById("execution-record");
+    dialog.dataset.task = node.task_id;
+    document.getElementById("record-task").textContent = taskTitle(node);
+    document.getElementById("record-minutes").value = node.actual_time == null ? "" : Math.round(node.actual_time * 60);
+    document.getElementById("record-outcome").value = node.actual_outcome || "";
+    dialog.showModal();
+    return;
+  }
+  const subtask = event.target.closest("[data-replan-subtask]");
+  if (subtask && state.tree) {
+    void generateDraft({kind: "plan", path: "/api/scheduler/plans/preview", body: {
+      projectId: state.tree.task_id, scopeTaskId: subtask.dataset.replanSubtask,
+      goal: state.tree.title, timezone: timezone(),
+      granularity: { fine: "finer", steady: "standard", wide: "coarser", custom: "custom" }[currentDayGrain()],
+    }});
+    return;
+  }
+  const edit = event.target.closest("[data-tree-edit]");
+  if (edit) { void openTreeEditor(edit.dataset.treeEdit); return; }
   const toggle = event.target.closest("[data-tree-toggle]");
   if (toggle) {
     const node = walkNodes(state.tree).find(item => item.task_id === toggle.dataset.treeToggle);
@@ -2480,7 +2832,7 @@ document.getElementById("board").addEventListener("change", (event) => {
 
 function fillEntryForm() {
   fillCycleForm("entry");
-  document.getElementById("persona").value = state.persona;
+  if (!modal.classList.contains("open")) document.getElementById("persona").value = state.persona;
   document.getElementById("entry-persona").value = state.persona;
   document.getElementById("entry-lunch-start").value = clock(state.lunchStart);
   document.getElementById("entry-lunch-end").value = clock(state.lunchEnd);
@@ -2492,32 +2844,57 @@ function fillEntryForm() {
   entryPeriod.keepEnd();
   refreshScheduleForms(false);
 }
-void (async function startDesk() {
-  loadSchedule();
-  await pullSharedDesk();
+function openEntryRoutine() {
+  entryModal.classList.add("open");
+  document.getElementById("entry-start").focus();
+}
+
+let refreshPending = false;
+function refreshFromHost() {
+  if (state.ready) void fetchTree(false);
+  else refreshPending = true;
+}
+
+function setConnectionStatus(key, canRetry) {
+  for (const message of document.querySelectorAll("[data-desk-message]")) {
+    message.dataset.i18n = key;
+    message.textContent = t(key);
+  }
+  for (const retry of document.querySelectorAll("[data-retry-connection]")) retry.hidden = !canRetry;
+}
+
+async function loadDesk() {
+  setConnectionStatus("loadingPlans", false);
+  if (!await pullSharedDesk() || !await fetchTree(false)) {
+    setConnectionStatus("syncFailed", true);
+    return;
+  }
   fillEntryForm();
-  applyStaticCopy();
-  renderAll();
-  if (state.hasSharedRoutine) entryModal.classList.remove("open");
-  else window.requestAnimationFrame(() => document.getElementById("entry-start").focus());
-  const query = new URLSearchParams(window.location.search);
-  if (query.get("taskId") || query.get("reason") || query.get("adjust") === "granularity") {
-    state.monitor = { taskId: query.get("taskId"), reason: query.get("reason"), focusSessionId: query.get("focusSessionId") };
-  }
-  if (window.location.protocol === "sya-scheduler:" && window.parent !== window) {
-    // The desktop host already owns the live event stream for this planner.
-    window.addEventListener("message", event => {
-      if (event.source === window.parent && event.data?.type === "scheduler:plan-changed") {
-        void fetchTree(false);
-      }
-    });
-  } else {
-    connectWebSocket();
-  }
-  await fetchTree(false);
-  if (state.monitor && !entryModal.classList.contains("open")) openDayGrain();
   state.ready = true;
-})();
+  delete document.documentElement.dataset.deskLoading;
+  document.getElementById("desk-connection").hidden = true;
+  for (const control of document.querySelectorAll("[data-requires-desk]")) control.disabled = false;
+  if (!state.hasSharedRoutine && !modal.classList.contains("open")) openEntryRoutine();
+  if (state.monitor && !focusDialogBusy()) openDayGrain();
+  else maybePromptDayGrain();
+  if (refreshPending) { refreshPending = false; void fetchTree(false); }
+}
+
+loadSchedule();
+applyStaticCopy();
+const query = new URLSearchParams(window.location.search);
+if (query.get("taskId") || query.get("reason") || query.get("adjust") === "granularity") {
+  state.monitor = { taskId: query.get("taskId"), reason: query.get("reason"), focusSessionId: query.get("focusSessionId") };
+}
+if (window.location.protocol === "sya-scheduler:" && window.parent !== window) {
+  window.addEventListener("message", event => {
+    if (event.source === window.parent && event.data?.type === "scheduler:plan-changed") refreshFromHost();
+  });
+} else {
+  connectWebSocket();
+}
+for (const retry of document.querySelectorAll("[data-retry-connection]")) retry.addEventListener("click", loadDesk);
+void loadDesk();
 window.addEventListener("focus", () => {
   if (!state.ready || state.inflight || state.committing) return;
   void (async () => { await pullSharedDesk(); await fetchTree(false); })();

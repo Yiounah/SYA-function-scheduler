@@ -43,6 +43,9 @@ class TaskNode(BaseModel):
     actual_time: float | None = Field(default=None, ge=0)
     deadline: str | None = None
     scheduled_date: str | None = None
+    depends_on: list[str] = Field(default_factory=list)
+    expected_output: str = ""
+    actual_outcome: str = ""
     source_task_ids: list[str] = Field(default_factory=list)
 
     children: list["TaskNode"] = Field(default_factory=list)
@@ -84,6 +87,8 @@ class TaskNode(BaseModel):
                 else None
             ),
             "deadline": payload.get("deadline") or payload.get("deadline_date") or None,
+            "depends_on": payload.get("depends_on", []),
+            "expected_output": payload.get("expected_output", ""),
             "scheduled_date": payload.get("scheduled_date") or payload.get("scheduledDate") or None,
             "children": [],
         }

@@ -1,6 +1,7 @@
 """Deterministic shared calendar with work cycles, recovery and protected history."""
 from __future__ import annotations
 
+import heapq
 import math
 import re
 from dataclasses import dataclass
@@ -10,6 +11,7 @@ from zoneinfo import ZoneInfo
 
 from app.core.memory_store import PlannedProject
 from app.models.task_tree import TaskStatus
+from app.services.planner_memory import leaf_activities
 from app.services.timeline import clock, minutes
 
 CYCLE_DEFAULTS = {'focusMinutes': 45, 'breakMinutes': 5, 'recoveryMinutes': 15, 'cyclesBeforeRecovery': 4}
@@ -178,13 +180,31 @@ def _slot(start: int, end: int, zone: ZoneInfo, **fields: Any) -> dict[str, Any]
 
 
 def build_slots(projects: list[PlannedProject], config: dict[str, Any], previous: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+    preferred = _allocate_slots(projects, config, previous, use_notes=True)
+    if any(s.get("overDeadline") for s in preferred) and any(p.voyage.scheduling_notes for p in projects):
+        baseline = _allocate_slots(projects, config, previous, use_notes=False)
+        def late_minutes(slots):
+            return sum(slot_minutes(s) for s in slots if s.get("overDeadline"))
+        if late_minutes(baseline) < late_minutes(preferred):
+            return baseline
+    return preferred
+
+
+def _allocate_slots(projects, config, previous, *, use_notes):
     zone = ZoneInfo(str(config.get('timezone') or 'Asia/Shanghai'))
     nodes = {n.task_id: n for p in projects for n in p.tree.iter_leaves()}
+    planning_floor = {n.task_id: math.ceil(p.voyage.scheduling_from.timestamp() / 60)
+                      for p in projects if p.voyage.scheduling_from for n in p.tree.iter_leaves()
+                      if n.status == TaskStatus.PENDING and not n.actual_time}
     protected = {key: n for key, n in nodes.items() if n.status in PROTECTED or (n.actual_time or 0) > 0}
     routine_date = iso_date(config['routineDate']) if config.get('routineDate') else None
     kept = []
     previous_ids = {s['taskId'] for s in previous or [] if s.get('taskId')}
-    previous_totals = {key: sum(slot_minutes(s) for s in previous or [] if s.get('taskId') == key) for key in previous_ids}
+    previous_totals = {}
+    for slot in previous or []:
+        if slot.get('taskId'):
+            key = slot['taskId']
+            previous_totals[key] = previous_totals.get(key, 0) + slot_minutes(slot)
     for slot in previous or []:
         task_id = slot.get('taskId')
         before_effective = routine_date is not None and datetime.fromisoformat(slot['endTime']) <= datetime.combine(routine_date, time(), zone)
@@ -193,7 +213,7 @@ def build_slots(projects: list[PlannedProject], config: dict[str, Any], previous
             kept.append({**slot, 'kind': 'work', 'title': node.title, 'status': 'completed' if node.status == TaskStatus.DONE else 'cancelled' if node.status == TaskStatus.SKIPPED else 'active' if node.status == TaskStatus.IN_PROGRESS else 'upcoming'})
         elif slot.get('kind') in {'break', 'recovery'} and slot.get('afterTaskId') in protected:
             kept.append(slot.copy())
-        elif before_effective and ((task_id in nodes and previous_totals[task_id] == minutes(nodes[task_id].estimated_time)) or (slot.get('kind') in {'break', 'recovery'} and slot.get('afterTaskId') in nodes)):
+        elif before_effective and int(datetime.fromisoformat(slot['startTime']).timestamp() // 60) >= planning_floor.get(task_id or slot.get('afterTaskId'), 0) and not (task_id in nodes and nodes[task_id].depends_on) and ((task_id in nodes and previous_totals[task_id] == minutes(nodes[task_id].estimated_time)) or (slot.get('kind') in {'break', 'recovery'} and slot.get('afterTaskId') in nodes)):
             kept.append({**slot, 'title': nodes[task_id].title} if task_id in nodes else slot.copy())
     kept_minutes: dict[str, int] = {}
     for slot in kept:
@@ -201,12 +221,23 @@ def build_slots(projects: list[PlannedProject], config: dict[str, Any], previous
             kept_minutes[slot['taskId']] = kept_minutes.get(slot['taskId'], 0) + slot_minutes(slot)
     reservations = sorted((int(datetime.fromisoformat(s['startTime']).timestamp() // 60), int(datetime.fromisoformat(s['endTime']).timestamp() // 60)) for s in kept)
     jobs = []
+    preferred_starts = {}
     for p_index, project in enumerate(projects):
         origin = project.voyage.started_at.astimezone(zone).date()
-        leaves = list(project.tree.iter_leaves())
+        leaves = []
+        for item, kind in leaf_activities(project.tree):
+            leaves.append(item)
+            for note in project.voyage.scheduling_notes if use_notes else ():
+                if note.get('preferredStart') and note['activity'] in ('general', kind):
+                    preferred_starts[item.task_id] = clock_minutes(note['preferredStart'])
+
+        if project.voyage.outline_order == [n.task_id for n in leaves] and project.voyage.suggested_order:
+            ranks = {key: index for index, key in enumerate(project.voyage.suggested_order)}
+            # Completed work retains its existing slots; a user reorder invalidates the old hint.
+            leaves.sort(key=lambda n: ranks.get(n.task_id, len(ranks)))
         deadline = origin + timedelta(days=project.voyage.deadline_days - 1) if project.voyage.deadline_days else None
         for index, leaf in enumerate(leaves):
-            if kept_minutes.get(leaf.task_id, 0) >= minutes(leaf.estimated_time):
+            if leaf.status == TaskStatus.BLOCKED or kept_minutes.get(leaf.task_id, 0) >= minutes(leaf.estimated_time):
                 continue
             preferred = origin
             if project.voyage.deadline_days:
@@ -215,10 +246,40 @@ def build_slots(projects: list[PlannedProject], config: dict[str, Any], previous
                 preferred = iso_date(leaf.scheduled_date[:10])
             if routine_date and leaf.task_id not in protected and (leaf.task_id in previous_ids or set(leaf.source_task_ids) & previous_ids):
                 preferred = max(preferred, routine_date)
+            if leaf.task_id in planning_floor:
+                preferred = max(preferred, datetime.fromtimestamp(planning_floor[leaf.task_id] * 60, zone).date())
             jobs.append((preferred, p_index, index, leaf, project, deadline))
     days: dict[date, DaySchedule] = {}
     slots = kept
-    for preferred, _, _, leaf, project, deadline in sorted(jobs, key=lambda item: item[:3]):
+    # Release a dependent after its predecessor's *last* work interval,
+    # even if explicit dates put the successor earlier in the tree.
+    finish_times = {}
+    for slot in kept:
+        if slot.get('taskId'):
+            end = int(datetime.fromisoformat(slot['endTime']).timestamp() // 60)
+            key = slot['taskId']
+            finish_times[key] = max(end, finish_times.get(key, end))
+    planned = {job[3].task_id: job for job in jobs}
+    waiting, successors, ready = {}, {}, []
+    for job in jobs:
+        leaf = job[3]
+        prerequisites = [key for key in leaf.depends_on if nodes[key].status != TaskStatus.DONE]
+        if any(nodes[key].status in (TaskStatus.BLOCKED, TaskStatus.SKIPPED) for key in prerequisites):
+            continue
+        waiting[leaf.task_id] = sum(key in planned for key in prerequisites)
+        for key in prerequisites:
+            successors.setdefault(key, []).append(leaf.task_id)
+        if not waiting[leaf.task_id]:
+            heapq.heappush(ready, job)
+    while ready:
+        preferred, _, _, leaf, project, deadline = heapq.heappop(ready)
+        earliest = max((finish_times.get(key, 0) for key in leaf.depends_on), default=0)
+        earliest = max(earliest, planning_floor.get(leaf.task_id, 0))
+        if earliest:
+            preferred = max(preferred, datetime.fromtimestamp(earliest * 60, zone).date())
+        if leaf.deadline:
+            deadline = min(deadline or date.max, iso_date(leaf.deadline[:10]))
+
         day, remaining = preferred, minutes(leaf.estimated_time) - kept_minutes.get(leaf.task_id, 0)
         task_day = None
         while remaining:
@@ -237,6 +298,15 @@ def build_slots(projects: list[PlannedProject], config: dict[str, Any], previous
                 state.used = state.cycles = 0
             task_day = day
             cycle = state.cycle
+            floor = earliest
+            preferred_minute = preferred_starts.get(leaf.task_id)
+            if remaining == minutes(leaf.estimated_time) and preferred_minute is not None:
+                instant = _wall_instant(day, preferred_minute, state.zone)
+                if any(start <= instant < end and end - instant >= min(remaining, cycle['focusMinutes'])
+                       for start, end in state.intervals):
+                    floor = max(floor, instant)
+            if floor:
+                state.cursor = max(floor, state.cursor)
             span = state.next_span()
             if span is None:
                 day += timedelta(days=1)
@@ -250,6 +320,7 @@ def build_slots(projects: list[PlannedProject], config: dict[str, Any], previous
             finish = start + duration
             slots.append(_slot(start, finish, state.zone, kind='work', taskId=leaf.task_id, projectId=project.voyage.voyage_id, title=leaf.title,
                 status='completed' if leaf.status == TaskStatus.DONE else 'cancelled' if leaf.status == TaskStatus.SKIPPED else 'active' if leaf.status == TaskStatus.IN_PROGRESS else 'upcoming', overDeadline=bool(deadline and day > deadline)))
+            finish_times[leaf.task_id] = finish
             state.cursor = finish
             state.used += duration
             remaining -= duration
@@ -268,6 +339,11 @@ def build_slots(projects: list[PlannedProject], config: dict[str, Any], previous
                     if stop > finish:
                         slots.append(_slot(finish, stop, state.zone, kind='recovery' if recovery else 'break', afterTaskId=leaf.task_id, projectId=project.voyage.voyage_id, title='Recovery break' if recovery else 'Short break', status='upcoming'))
                         state.cursor = stop
+        for successor in successors.get(leaf.task_id, []):
+            if successor in waiting:
+                waiting[successor] -= 1
+                if waiting[successor] == 0:
+                    heapq.heappush(ready, planned[successor])
     return sorted(slots, key=lambda item: (datetime.fromisoformat(item['startTime']).timestamp(), item.get('taskId', '')))
 
 

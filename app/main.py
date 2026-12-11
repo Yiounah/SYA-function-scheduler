@@ -88,7 +88,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         if event.payload.get("new_status") == "BLOCKED":
             container.planner_desk.emit("schedule.granularity_suggested", taskId=event.payload.get("task_id"), reason="blocked", eventId=event.event_id)
         if event.payload.get("new_status") == "DONE" and event.payload.get("old_status") != "DONE":
-            container.planner_desk.emit("schedule.task_completed", taskId=event.payload.get("task_id"), eventId=event.event_id, correlationId=event.correlation_id)
+            key = event.payload["task_id"]
+            node = await container.memory_store.get_subtree_snapshot(key)
+            container.planner_desk.emit("schedule.task_completed", taskId=key, eventId=event.event_id,
+                                        correlationId=event.correlation_id, title=node["title"],
+                                        actualMinutes=round(node["actual_time"] * 60) if node["actual_time"] is not None else None,
+                                        estimatedMinutes=round(node["estimated_time"] * 60),
+                                        outcome=node.get("actual_outcome", ""))
             from app.services.planner_desk import persist
             await persist(container, container.planner_desk)
 

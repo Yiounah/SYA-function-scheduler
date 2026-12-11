@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import unittest
@@ -48,7 +49,7 @@ class ModelGatewayTests(unittest.IsolatedAsyncioTestCase):
         def reply(request):
             payload = json.loads(request.content)
             self.assertEqual(request.url.path, "/v1/responses")
-            self.assertEqual(payload["model"], "gpt-6.1-sol")
+            self.assertEqual(payload["model"], "gpt-6.2-sol")
             self.assertEqual(payload["input"][0]["role"], "user")
             self.assertIn("JSON", payload["input"][0]["content"])
             self.assertIn("Prepare a research outline", payload["input"][0]["content"])
@@ -60,7 +61,7 @@ class ModelGatewayTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await self.generate(self.gateway()), {"title": "Outline"})
 
     async def test_http_failures_have_safe_actionable_codes(self) -> None:
-        for status, code in ((401, "MODEL_AUTH_FAILED"), (403, "MODEL_AUTH_FAILED"), (429, "MODEL_RATE_LIMITED"), (503, "MODEL_UNAVAILABLE")):
+        for status, code in ((408, "MODEL_TIMEOUT"), (504, "MODEL_TIMEOUT"), (401, "MODEL_AUTH_FAILED"), (403, "MODEL_AUTH_FAILED"), (429, "MODEL_RATE_LIMITED"), (503, "MODEL_UNAVAILABLE")):
             with self.subTest(status=status):
                 with self.transport(lambda _: httpx.Response(status, text="private-provider-payload")):
                     with self.assertLogs("app.core.llm.gateway", level="WARNING") as logs:
@@ -80,6 +81,18 @@ class ModelGatewayTests(unittest.IsolatedAsyncioTestCase):
                 await self.generate(self.gateway())
         self.assertEqual(failure.exception.code, "MODEL_TIMEOUT")
         self.assertNotIn("private-provider-context", str(failure.exception))
+
+    async def test_slow_reply_cannot_outlive_the_total_generation_deadline(self):
+        async def delayed(request):
+            await asyncio.sleep(3)
+            return httpx.Response(200, json=self.response('{"ok":true}'))
+
+        timeout = asyncio.timeout
+        with self.transport(delayed), patch("app.core.llm.gateway.asyncio.timeout", side_effect=lambda seconds: timeout(0.02)) as deadline:
+            with self.assertRaises(PlanningModelError) as failure:
+                await self.generate(self.gateway())
+        deadline.assert_called_once_with(180)
+        self.assertEqual(failure.exception.code, "MODEL_TIMEOUT")
 
     async def test_truncated_and_invalid_responses_are_not_accepted_as_plans(self) -> None:
         cases = [

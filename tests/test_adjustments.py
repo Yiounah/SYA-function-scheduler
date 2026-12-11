@@ -78,7 +78,7 @@ class GranularityTests(unittest.TestCase):
         self.assertFalse(adjust(fractional, fractional.task_id, 'finer', 20)['changed'])
 
     def test_fixed_presets_and_independent_custom_boundaries_are_strict(self):
-        for level, default in [('finer', 25), ('standard', 45), ('coarser', 90)]:
+        for level, default in [('finer', 30), ('standard', 45), ('coarser', 60)]:
             self.assertEqual(target_minutes(level, None), default)
             self.assertEqual(target_minutes(level, default), default)
             for invalid in (default - 1, default + 1, True, '25', 25.5):
@@ -235,12 +235,16 @@ class AdjustmentAPITests(unittest.TestCase):
 
     def test_presets_have_fixed_targets_and_custom_choice_survives_confirmation_and_restart(self):
         self.assertEqual(self.client.post('/api/scheduler/plans/confirm', json={'tree': tree((20, 20, 20, 60)).model_dump(mode='json')}).status_code, 200)
-        for level, expected in [('finer', 25), ('standard', 45), ('coarser', 90)]:
+        for level, expected in [('finer', 30), ('standard', 45), ('coarser', 60)]:
             draft = self.preview('granularity', {'taskId': 'p-root', 'level': level})
             self.assertEqual(draft['context']['level'], level)
             self.assertEqual(draft['context']['targetMinutes'], expected)
             self.assertEqual(draft['changeSummary']['targetMinutes'], expected)
             self.assertEqual(self.client.delete(f"/api/scheduler/plans/{draft['draftId']}").status_code, 200)
+        for level, old_minutes in [('finer', 25), ('coarser', 90)]:
+            legacy = self.preview('granularity', {'taskId': 'p-root', 'level': level, 'targetMinutes': old_minutes})
+            self.assertEqual((legacy['context']['level'], legacy['context']['targetMinutes']), ('custom', old_minutes))
+            self.assertEqual(self.client.delete(f"/api/scheduler/plans/{legacy['draftId']}").status_code, 200)
         custom = self.preview('granularity', {'taskId': 'p-root', 'level': 'custom', 'targetMinutes': 35})
         self.assertEqual(custom['context']['level'], 'custom')
         self.assertEqual(custom['changeSummary']['beforeMinutes'], custom['changeSummary']['afterMinutes'])
@@ -254,7 +258,7 @@ class AdjustmentAPITests(unittest.TestCase):
         self.app = application(); self.client = TestClient(self.app); self.client.__enter__()
         self.assertEqual(self.client.get('/api/scheduler/config').json()['data']['todayGrain'], config['todayGrain'])
         preset = self.preview('granularity', {'taskId': 'p-root', 'level': 'coarser'})
-        self.assertEqual(preset['context']['targetMinutes'], 90)
+        self.assertEqual(preset['context']['targetMinutes'], 60)
         self.assertEqual(self.commit(preset, 'preset-after-custom').status_code, 200)
         self.assertEqual(self.client.get('/api/scheduler/config').json()['data']['todayGrain']['level'], 'wide')
 
@@ -301,6 +305,66 @@ class AdjustmentAPITests(unittest.TestCase):
         self.assertEqual(before['events'][0]['start'], '14:00')
         self.assertEqual(self.client.put('/api/scheduler/config', json={'focusflow': {'workLog': []}}).status_code, 200)
         self.assertEqual(before, self.client.get('/api/scheduler/timeline', params={'projectId': 'all'}).json()['data'])
+
+    def test_reading_replan_uses_scoped_progress_and_repairs_only_flagged_steps(self):
+        from unittest.mock import patch
+
+        root = tree((15, 75))
+        parent = root.find_node('p-task')
+        parent.title = '精读论文'
+        first, pending = parent.children
+        first.title, first.status, first.actual_time = '摘录研究问题', TaskStatus.DONE, 0.25
+        pending.title = '分析方法'
+        root.children.append(tree((20,), 'other').children[0])
+        self.assertEqual(self.client.post('/api/scheduler/plans/confirm',
+                         json={'tree': root.model_dump(mode='json')}).status_code, 200)
+        before = self.client.get('/api/v1/projects').json()
+        calls = []
+
+        async def model(goal, steps, context):
+            calls.append([n['id'] for n in steps])
+            self.assertEqual(list(context['taskContext']), ['p-task'])
+            memory = context['taskContext']['p-task']
+            self.assertEqual(memory['progress'], [{'title': first.title, 'status': 'DONE', 'actualMinutes': 15}])
+            self.assertEqual([s['id'] for s in memory['skills']], ['paper-reading'])
+            if 'review' in context:
+                self.assertEqual(set(context['review']['issues']), {steps[0]['id']})
+                return {steps[0]['id']: '记录方法的输入和输出'}
+            return dict(zip(calls[-1], [first.title, '画出数据流', '记录一项实验局限'], strict=True))
+
+        gateway = self.app.state.container.llm_gateway
+        with (
+            patch.multiple(gateway, _api_key='fixture', _base_url='http://test.invalid'),
+            patch.object(gateway, 'replan_steps', side_effect=model),
+        ):
+            draft = self.preview('granularity', {'taskId': pending.task_id, 'shouldSplit': True, 'focusSessionId': 'test'})
+        self.assertEqual([len(batch) for batch in calls], [3, 1])
+        self.assertEqual(draft['warnings'], [])
+        self.assertEqual(draft['changeSummary']['changes'][0]['afterTitles'], ['记录方法的输入和输出', '画出数据流', '记录一项实验局限'])
+        self.assertEqual(self.client.get('/api/v1/projects').json(), before)
+        self.assertEqual(self.commit(draft, 'reviewed').status_code, 200)
+        saved = self.client.get('/api/v1/projects').json()['projects'][0]['tree']
+        self.assertEqual(saved['children'][1], before['projects'][0]['tree']['children'][1])
+        self.assertEqual(saved['children'][0]['children'][0]['children'][0], before['projects'][0]['tree']['children'][0]['children'][0]['children'][0])
+
+    def test_unresolved_part_labels_warn_once_and_stay_a_draft(self):
+        from unittest.mock import patch
+
+        root = tree((60,))
+        self.client.post('/api/scheduler/plans/confirm', json={'tree': root.model_dump(mode='json')})
+        before = self.client.get('/api/v1/projects').json()
+        gateway = self.app.state.container.llm_gateway
+        async def echo(goal, steps, context):
+            return {step['id']: step['title'] for step in steps}
+        with (
+            patch.multiple(gateway, _api_key='fixture', _base_url='http://test.invalid'),
+            patch.object(gateway, 'replan_steps', side_effect=echo) as model,
+        ):
+            draft = self.preview('granularity', {'taskId': 'p-0', 'level': 'finer'})
+        self.assertEqual(model.await_count, 2)
+        self.assertTrue(draft['warnings'][0].startswith('Check these step titles'))
+        self.assertIn('Part 1/2', draft['warnings'][0])
+        self.assertEqual(self.client.get('/api/v1/projects').json(), before)
 
     def test_routine_model_preview_protects_execution_and_commits_reviewed_steps(self):
         from unittest.mock import AsyncMock, patch

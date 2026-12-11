@@ -11,8 +11,8 @@
     "build": "node -e \"console.log('scheduler local-http runtime; no JS bundle')\"",
     "app:dev": "electron .",
     "app:runtime": "scripts/build-desktop-runtime.sh",
-    "app:pack:mac": "npm run app:runtime && electron-builder --mac --dir --publish=never",
-    "app:dist:mac": "npm run app:runtime && electron-builder --mac --publish=never"
+    "app:pack:mac": "electron-builder --mac --dir --publish=never",
+    "app:dist:mac": "electron-builder --mac --publish=never"
   },
   "devDependencies": {
     "electron": "42.3.3",
@@ -29,14 +29,7 @@
       "desktop/**/*",
       "package.json"
     ],
-    "extraResources": [
-      {
-        "from": "desktop-runtime/scheduler-server",
-        "to": "scheduler-runtime/scheduler-server"
-      }
-    ],
     "asar": true,
-    "afterPack": "desktop/after-pack.cjs",
     "mac": {
       "category": "public.app-category.productivity",
       "target": [

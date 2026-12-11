@@ -1,5 +1,13 @@
 # FocusFlow
 
+## 当前桌面入口与规划流程
+
+在 SYA 的「任务」页新建计划，或展开一个子任务并选择「重新拆解此子任务」。先查看候选评分、四层树和日历预览，然后确认。FocusFlow 桌面入口负责打开 SYA，由主程序统一管理 Scheduler 服务。下文带日期的早期独立窗口记录保留作版本历史。[模块操作与验证](docs/scheduler-guide.md)
+
+桌面主程序可以从应用包直接呈现本模块的规划界面。读取作息与计划时，用户可以填写新目标；服务就绪后启用生成与修改。读取失败可以原地重试。
+
+模型规划可按目标选用文献阅读或收集技能。调整清单时会参考同一子任务的执行进度，并在草案中提示可能重复的行动。[技能与草案检查](docs/scheduler-guide.md#科研技能与清单重排)
+
 ## 2026-11-03：融入 SYA 公共页面
 
 嵌入 SYA 时，任务页沿用主应用唯一的绿色顶线，去掉内部重复的圆角外框和底色，内容与工具栏统一对齐。标题、任务树、课题切换、日历和节奏设置继续保留；独立打开 Scheduler 时保留原窗口外观。布局规则见 [界面规格](docs/research-timeline-ui/SPEC.md#2026-11-03嵌入页面的统一布局)。
@@ -163,9 +171,12 @@ AI 生成的草稿默认放在 `_bmad-output/`。确认后的长期规格应回�
 
 ## 长程规划与主 APP 对接（2026-10-26）
 
-独立窗口和 SYA-UI 任务工作区共用 Scheduler 服务合同：输入目标 → 四层草案 → 确认保存 → 日/周/月查看 → 开始或完成清单。AI 草案可取消；模型错误不会自动替换成成功示例。演示预览需要主动选择并显示示例标识。
+独立窗口和 SYA-UI 任务工作区共用 Scheduler 服务合同：输入目标 → 四层草案 → 确认保存 → 日/周/月查看 → 开始或完成清单。AI 草案可取消；模型错误不会自动替换成成功示例。表单直接提交模型预览，已保存的示例仍显示来源标识。
+
+- 正式任务树支持点击阶段、子任务或清单标题直接编辑，增删各层条目并调整清单用时。编辑窗口右下角可退出编辑或确认保存，保存时同步更新排期。
 
 - `plans.preview`、`granularity.preview`、`routine.preview` 返回 `draftId`、`baseRevision`、四层树和建议时间块；预览不改正式计划。
+- 规划草案右上角的“编辑”可修改名称、增删阶段、子任务和清单，并设置清单分钟数。“退出编辑”预览调整后的时间安排，“确认并保存”同时保存任务和排期。也可在编辑中直接确认。
 - `plans.commit` 接收 `expectedRevision` 与 `requestId`，拒绝过期或并发冲突，重复同一次确认返回原回执。`plans.cancel` 撤销草案。
 - `timeline.get` 支持日期范围、日/周/月视图、时区和项目；多个视图使用同一份保存的排期。`tasks.tree` 显式选择项目，列表与时间线可使用 `projectId=all`。
 - Monitor 黄色提醒先打开任务绑定的粒度预览；Focus 管理真实会话编号；结束专注不自动完成任务。Deep Search 恢复时回读最新任务并返回 Focus。
@@ -181,7 +192,7 @@ AI 生成的草稿默认放在 `_bmad-output/`。确认后的长期规格应回�
 
 ## 固定粒度与每日行动日历（2026-10-28 后续调整）
 
-任务粒度改为四选一：**更细 25 分钟、标准 45 分钟、更粗 90 分钟、自定义 5–120 分钟**。输入自定义时长会取消预设选择；切回预设后只使用该预设的固定分钟数。预览和确认仍由原 Scheduler 服务完成，保持总时长、来源和已执行任务。
+新建计划与调整待办步骤共用三档：**细粒度（30 分钟）、中等粒度（45 分钟）、粗粒度（60 分钟）**。调整待办步骤时，可在三档下方单独输入自定义时长（5–120 分钟）。预览和确认仍由原 Scheduler 服务完成，保持总时长、来源和已执行任务。
 
 日、周、月完整复用 SYA-UI 的 `ScheduleCalendar`：头部、任务卡片、休息段和操作按钮一致，只改变标题及查询日期范围。旧周报横条和月历网格已经移除，周/月内的每个工作块同样可以开始专注、调整/延期或完成任务。日期范围及翻页来自主库 `model`：左右箭头分别移动一天、一周或一个月；月视图尽量保留日号，目标月没有该日时落在月末，例如 11/30 → 12/30、1/31 → 2/28（闰年为 2/29）。`TaskEditor` 和 `granularity` 继续使用主库源码编译产物。共享组件放在 Shadow DOM 中，避免主应用样式与独立窗口互相覆盖。“调整 / 延期”使用可见的模态编辑器，编辑内容、安排日期或截止日期后明确保存，也可取消；保存失败保留输入并显示错误。
 
@@ -191,45 +202,30 @@ AI 生成的草稿默认放在 `_bmad-output/`。确认后的长期规格应回�
 
 ## 快速开始（给使用者）
 
-用已经打好的 Mac 安装包，不需要安装 Python 或 Node。
+1. 打开支持当前 Scheduler 的 SYA 主应用，进入「任务」。从 FocusFlow 快捷入口启动也会进入同一任务页。
+2. 点「新建规划」，填写目标、期限和规划粒度。可在「作息安排」配置工作时段。
+3. 对照草案的任务树、下一步和日历，选择「确认并保存」。推进中可展开一个子任务重新拆解。
 
-1. 打开 `release/` 里的 `FocusFlow-*.dmg`（或从发布页下载同名安装包）
-2. 把 **FocusFlow** 拖进「应用程序」
-3. 打开 FocusFlow
-4. 点标题区右侧「新建规划」，写下长程目标，选择规划粒度，生成研究时间轴
-5. 在任务树里展开阶段和子任务，把眼前的清单标成进行中或完成；需要查看时间安排时，展开下方日历，在每日行动日历开始专注或调整 / 延期
+## 从源码运行
 
-没有配置模型 Key 时，AI 预览会明确提示不可用；可以主动选择「演示预览」查看带标识的内置示例，或在主 APP 手动填写计划。旧 `tasks.init/decompose` 的示例兼容路径不代表真实模型生成。
-
-## 从源码运行（给开发者）
-
-改代码、看最新界面时用这条路径，不要用旧的 `.dmg`。
-
-准备：macOS、[Python 3.11+](https://www.python.org/downloads/)、[Node.js](https://nodejs.org/)。
+在已初始化 `function/scheduler` 的 SYA-UI 源码根目录配置 Python 环境及主应用依赖。以下命令在仓库根目录运行。
 
 ```bash
-git clone https://github.com/Yiounah/SYA-function-scheduler.git
-cd SYA-function-scheduler
-
-python3.13 -m venv .venv   # 必须是 3.11+；macOS 自带 python3 通常是 3.9，不能用
-source .venv/bin/activate
-pip install -r requirements.txt
-
-cp .env.example .env
+python3.13 -m venv function/scheduler/.venv
+function/scheduler/.venv/bin/pip install -r function/scheduler/requirements.txt
 npm install
-npm run app:dev
+npm --prefix app run electron:dev -- --sya-open-scheduler
 ```
 
-- `npm run app:dev`：开发模式，直接打开当前源码。改完再运行一次即可看到更新。
-- `npm run app:dist:mac`：打包模式，生成别人也能安装的 `release/*.dmg`。包里是打包那一刻的代码，之后改源码要重新打包。
+单独检出本模块时，服务测试可直接使用本模块的虚拟环境。运行 FocusFlow 快捷入口需要主应用源码或已安装的 SYA。源码入口可用 `SYA_UI_ROOT` 指定主仓库的 `app` 绝对路径。安装包入口使用 `sya-planner://open`。
 
-Scheduler 使用 gpt-6.1-sol 拆解目标并预览待办步骤的调整。模型连接保存在当前用户专用的 `~/.config/sya/scheduler/model.env`（权限 600）。该文件使用 `SYA_SCHEDULER_MODEL_KEY`、`SYA_SCHEDULER_MODEL_BASE_URL` 和 `SYA_SCHEDULER_MODEL_NAME` 三个专用配置项。在需要启用的 Scheduler 工作目录的 `.env` 中设置 `SYA_SCHEDULER_PRIVATE_MODEL=true` 后，重启对应服务。独立版与 SYA-UI 内嵌版可共用这份私有配置。
+Scheduler 默认使用 `gpt-6.2-sol` 拆解目标并预览待办步骤的调整。修改已有规划时，模型读取带编号的任务大纲，只返回需要修改的节点。本地服务将修改合并为草案并核对执行记录，用户确认后才保存。模型请求默认最多等待 180 秒（含传输）；上游超时会保留表单供重试。模型连接保存在当前用户专用的 `~/.config/sya/scheduler/model.env`（权限 600）。该文件使用 `SYA_SCHEDULER_MODEL_KEY`、`SYA_SCHEDULER_MODEL_BASE_URL` 和 `SYA_SCHEDULER_MODEL_NAME` 三个专用配置项。在需要启用的 Scheduler 工作目录的 `.env` 中设置 `SYA_SCHEDULER_PRIVATE_MODEL=true` 后，重启对应服务。主程序管理的 Scheduler 读取这份配置。
 
 规划预览失败会返回固定诊断码：`MODEL_NOT_CONFIGURED` 表示未配置 Key，`MODEL_AUTH_FAILED` 表示 Key 或模型访问权限被拒绝，`MODEL_RATE_LIMITED` 表示限流，`MODEL_TIMEOUT` 表示超时，`MODEL_RESPONSE_INVALID` 表示回复为空、截断或不是有效 JSON，其余模型服务失败使用 `MODEL_UNAVAILABLE`。这些失败不会自动保存示例计划，也不把供应商响应正文或密钥返回页面。
 
 ## 仓库结构
 
-FocusFlow 是独立桌面 App，也是 SYA-UI 的 `function/scheduler` 子模块。规划核心按 Polaris Voyage 分层，但入口仍在仓库根目录，父应用契约不变。
+Scheduler 是 SYA-UI 的 `function/scheduler` 子模块，FocusFlow 是桌面快捷入口。规划核心按 Polaris Voyage 分层，但入口仍在仓库根目录，父应用契约不变。
 
 ```text
 manifest.json / api.openapi.json / module.json / package.json
